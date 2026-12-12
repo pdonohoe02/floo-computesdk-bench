@@ -139,6 +139,8 @@ export const OCI_PARTICIPANTS: Record<string, OciParticipantSpec> = {
   lithosbox: { mechanism: 'image', resolve: image() },
   microsandbox: { mechanism: 'image', resolve: image() },
   miosa: { mechanism: 'image', resolve: image() },
+  // floo's create() builds an OCI `image` ref (FROM <ref>) server-side and caches it.
+  floo: { mechanism: 'image', resolve: image() },
   // modal resolves templateId → images.fromRegistry (built + cached server-side).
   modal: {
     mechanism: 'image',

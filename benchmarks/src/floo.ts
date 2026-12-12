@@ -53,6 +53,9 @@ interface Shared {
 
 const sharedByKey = new Map<string, Shared>();
 
+/** Ids of memory snapshots this process took: `create` restores these, not images. */
+const memorySnapshots = new Set<string>();
+
 function sharedResources(config: FlooConfig, appName: string): Shared {
   const key = JSON.stringify([config.apiKey, config.apiUrl, config.orgId, appName]);
   let shared = sharedByKey.get(key);
@@ -80,11 +83,11 @@ function looksLikeImageId(source: string): boolean {
   return !source.includes(':') && !source.includes('/');
 }
 
-async function loadImage(client: FlooClient, app: any, source: string | undefined): Promise<any> {
-  const image = source && looksLikeImageId(source)
-    ? await client.images.fromId(source)
+/** floo-sandbox 0.4.0 has no `Image.build`: `sandboxes.create` takes the image and builds it. */
+async function loadImage(client: FlooClient, source: string | undefined): Promise<any> {
+  return source && looksLikeImageId(source)
+    ? client.images.fromId(source)
     : client.images.fromRegistry(source ?? DEFAULT_IMAGE);
-  return image.build(app);
 }
 
 const workdirs = new WeakMap<object, Promise<string>>();
@@ -138,11 +141,17 @@ const _floo = defineProvider<any, any>({
         const client: FlooClient = config._client;
         const app = await config._getApp();
         const { timeout, envs, name, templateId, snapshotId, image: imageTag, volumes } = options;
+        if (snapshotId && memorySnapshots.has(snapshotId)) {
+          // A restore keeps the snapshot's image, env, network and timeout; floo takes nothing else.
+          const snapshot = await client.sandboxSnapshots.fromId(snapshotId);
+          const sandbox = await client.sandboxes.experimentalFromSnapshot(snapshot);
+          return { instance: sandbox, instanceId: sandbox.sandboxId };
+        }
         const source: string | undefined = snapshotId || templateId || imageTag;
         const cacheKey = source ?? DEFAULT_IMAGE;
         let image = config._imageCache.get(cacheKey);
         if (!image) {
-          image = loadImage(client, app, source);
+          image = loadImage(client, source);
           config._imageCache.set(cacheKey, image);
           image.catch(() => config._imageCache.delete(cacheKey));
         }
@@ -248,18 +257,30 @@ const _floo = defineProvider<any, any>({
       },
       getInstance: (sandbox: any) => handleOf(sandbox),
     },
+    // ComputeSDK's snapshot suites snapshot a live source and need what runs in it to go on, so
+    // they map to floo's memory snapshot (`experimentalSnapshot`). floo's filesystem snapshot
+    // stops the source's machine and refuses while a persistent sandbox still runs something.
     snapshot: {
       create: async (config: any, sandboxId: string) => {
         const sandbox = await config._client.sandboxes.fromId(sandboxId);
-        const image = await sandbox.snapshotFilesystem();
-        return { id: image.imageId, image, provider: 'floo', createdAt: new Date() };
+        const snapshot = await sandbox.experimentalSnapshot();
+        memorySnapshots.add(snapshot.snapshotId);
+        return { id: snapshot.snapshotId, snapshot, provider: 'floo', createdAt: new Date() };
       },
       list: async () => [],
-      // A snapshot's image expires by itself (30 days by default); floo's client has no delete.
-      delete: async (config: any, snapshotId: string) => {
-        config._imageCache.delete(snapshotId);
+      // floo's client has no delete for a memory snapshot; it expires by itself.
+      delete: async (_config: any, snapshotId: string) => {
+        memorySnapshots.delete(snapshotId);
       },
-      capabilities: { scope: 'rootfs', memory: false, destroysSource: false },
+      capabilities: {
+        scope: 'rootfs',
+        memory: true,
+        source: 'kept',
+        destroysSource: false,
+        fork: true,
+        // floo refuses a memory snapshot of a persistent sandbox.
+        createOptions: { experimentalEnableSnapshot: true, experimentalPersistent: false },
+      },
     },
     volume: {
       create: async (config: any, options: { name: string }) => {

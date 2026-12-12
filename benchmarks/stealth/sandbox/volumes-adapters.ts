@@ -147,6 +147,7 @@ const CREATE_MOUNT_PROVIDERS: Array<Pick<VolumeAdapter, 'provider' | 'storageCla
   { provider: 'arker', storageClass: 'object' },        // shared filesystem on object storage
   { provider: 'daytona', storageClass: 'object' },      // S3-backed fuse mount
   { provider: 'e2b', storageClass: 'object' },
+  { provider: 'floo', storageClass: 'unknown' },       // volumes mounted at create
   { provider: 'modal', storageClass: 'unknown' },
   { provider: 'beam', storageClass: 'object' },
   { provider: 'blaxel', storageClass: 'unknown' },
