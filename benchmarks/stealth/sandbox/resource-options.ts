@@ -25,6 +25,7 @@ export const LARGE_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
   archil:       { vcpus: 8, memoryMiB: 16384 },
   arker:        { templateId: 'ubuntu-full-8' },           // 8 vCPU / 16 GiB golden
   modal:        { ...PROVIDER_SIZE_OPTIONS.modal.xlarge },  // 8 vCPU / 16 GiB, reserved
+  floo:         { cpu: 4, memoryMiB: 4096 },                // floo's largest: 4 vCPU / 4 GiB
   luxor:        { cpuCores: 8, memoryMb: 16384, diskSizeGb: 20 }, // default disk cannot hold the OpenCode install
   tensorlake:   { cpus: 8, memoryMb: 16000 },               // per-sandbox RAM cap is 16000 MB
   isorun:       { vcpus: 8, memMiB: 16384 },

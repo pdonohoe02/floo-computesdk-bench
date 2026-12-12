@@ -1,3 +1,4 @@
+import { floo } from '../src/floo.js';
 import { agent37 } from '@computesdk/agent37';
 import { archil } from '@computesdk/archil';
 import { arker } from '@computesdk/arker';
@@ -67,6 +68,13 @@ import type { ProviderConfig } from './types.js';
  * Automatic mode providers route through the ComputeSDK gateway.
  */
 export const providers: ProviderConfig[] = [
+  {
+    // floo (getfloo.com) via the local adapter in benchmarks/src/floo.ts.
+    name: 'floo',
+    manualOnly: true,
+    requiredEnvVars: ['FLOO_API_KEY'],
+    createCompute: () => floo({ apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID }),
+  },
   // --- Direct mode (provider SDK packages) ---
   {
     name: 'agent37',

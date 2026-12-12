@@ -205,6 +205,9 @@ importers:
       '@computesdk/promigence':
         specifier: ^1.0.19
         version: 1.0.19
+      '@computesdk/provider':
+        specifier: 2.1.39
+        version: 2.1.39
       '@computesdk/quilt':
         specifier: ^1.0.29
         version: 1.0.29
@@ -310,6 +313,9 @@ importers:
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
+      floo-sandbox:
+        specifier: 0.4.0
+        version: 0.4.0
       gravixlayer:
         specifier: ^0.1.62
         version: 0.1.62(@opentelemetry/api@1.10.0)
@@ -3922,6 +3928,10 @@ packages:
 
   flatted@3.4.4:
     resolution: {integrity: sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==}
+
+  floo-sandbox@0.4.0:
+    resolution: {integrity: sha512-c8H4lGS4w7MvUrHJFivyu7AgQD0x7qHp8dCPRFQf5IN+jQLyUxZFEszpy3h9uzGJ+ftVxZW540ZYBWF29X4L9Q==}
+    engines: {node: '>=22.19.0'}
 
   follow-redirects@1.16.3:
     resolution: {integrity: sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==}
@@ -10361,6 +10371,8 @@ snapshots:
   flatbuffers@25.9.23: {}
 
   flatted@3.4.4: {}
+
+  floo-sandbox@0.4.0: {}
 
   follow-redirects@1.16.3: {}
 
