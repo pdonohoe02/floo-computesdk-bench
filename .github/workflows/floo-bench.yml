@@ -1,0 +1,92 @@
+name: floo bench
+
+# floo's own copy of ComputeSDK's sandbox benches, run on GitHub's runners with Node 24 the way
+# computesdk/benchmarks runs them (same runner command, --provider floo), with ingest off.
+on:
+  workflow_dispatch:
+    inputs:
+      benches:
+        description: 'Comma list of: tti-burst100, tti, oci-tti, fs-api'
+        required: false
+        default: 'tti-burst100,tti,oci-tti,fs-api'
+      floo_persistent:
+        description: "FLOO_PERSISTENT for the adapter ('1' default: sandboxes keep processes between commands)"
+        required: false
+        default: '1'
+
+concurrency:
+  group: floo-bench
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+      FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+      FLOO_API_URL: https://api.getfloo.com
+      FLOO_PERSISTENT: ${{ github.event.inputs.floo_persistent || '1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - name: Install dependencies
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+      - name: Versions
+        run: |
+          node -v
+          node -p '"undici " + process.versions.undici'
+          node -p '"wire " + require("fs").readFileSync("node_modules/floo-sandbox/dist/carrier.js","utf8").match(/WIRE_VERSION = (\d+)/)[1]'
+      - name: Record sandboxes before the run
+        run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - name: Run benches
+        run: |
+          mkdir -p floo-ci-out/logs
+          RUNNER=(npx tsx packages/benchsdk-runner/dist/bin.js run)
+          run() { # name, bench file, extra args...
+            local name=$1 file=$2; shift 2
+            echo "::group::$name"
+            set +e
+            timeout 25m "${RUNNER[@]}" "$file" --provider floo --no-ingest "$@" 2>&1 | tee "floo-ci-out/logs/$name.log"
+            echo "exit=${PIPESTATUS[0]}" | tee -a "floo-ci-out/logs/$name.log"
+            set -e
+            echo "::endgroup::"
+            stats=$(node floo-ci/stats.mjs "floo-ci-out/logs/$name.log")
+            score=$(npx tsx floo-ci/score.mts "$file" "floo-ci-out/logs/$name.log" | head -1)
+            echo "| $name | $stats | $score |" | tee -a floo-ci-out/summary.md
+          }
+          echo "| bench | stats (ms) | score |" > floo-ci-out/summary.md
+          echo "|---|---|---|" >> floo-ci-out/summary.md
+          IFS=',' read -ra PICK <<< "${{ github.event.inputs.benches || 'tti-burst100,tti,oci-tti,fs-api' }}"
+          for b in "${PICK[@]}"; do
+            case "$(echo "$b" | xargs)" in
+              tti-burst100) run tti-burst100 benchmarks/sandbox/tti.bench.ts --iterations 100 --concurrency 100 ;;
+              tti) run tti benchmarks/sandbox/tti.bench.ts ;;
+              oci-tti) run oci-tti benchmarks/stealth/sandbox/oci-tti.bench.ts ;;
+              fs-api) run fs-api benchmarks/stealth/sandbox/sandbox-fs-api.bench.ts ;;
+              *) echo "::warning::unknown bench $b" ;;
+            esac
+          done
+          cat floo-ci-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Sweep this run's leftover sandboxes
+        if: always()
+        run: |
+          mkdir -p floo-ci-out/logs
+          node floo-ci/sandboxes.mjs sweep /tmp/before.txt floo-ci-out/logs | tee floo-ci-out/sweep.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: floo-bench-${{ github.run_id }}
+          path: |
+            floo-ci-out
+            results
+          if-no-files-found: warn
