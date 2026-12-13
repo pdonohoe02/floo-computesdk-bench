@@ -84,6 +84,48 @@ function sharedResources(config: FlooConfig, appName: string): Shared {
   return shared;
 }
 
+/** Docker's daemon config for a docker-preset sandbox: MTU 1400, so HTTPS from containers does
+ *  not hang at the host's 1460 (floo fix pending), and the classic snapshotter. */
+const DOCKER_DAEMON_JSON = JSON.stringify({
+  features: { 'containerd-snapshotter': false },
+  mtu: 1400,
+  'default-network-opts': { bridge: { 'com.docker.network.driver.mtu': '1400' } },
+});
+
+/** Create through floo's REST API with an image preset (FLOO_PRESET, e.g. docker), which
+ *  floo-sandbox 0.4.0 cannot pass. The size is the smallest that holds the request, medium at
+ *  least (presets need it); the machine stays attached for the sandbox's life so a daemon a
+ *  command starts keeps running. */
+async function createFromPreset(config: any, options: any, preset: string): Promise<any> {
+  const cpu = Number(options.cpu ?? 0);
+  const mem = Number(options.memoryMiB ?? 0);
+  const fit = FLOO_SIZES.find((s) => s.vcpus >= Math.max(cpu, 2) && s.memoryMiB >= Math.max(mem, 2048)) ?? LARGEST;
+  const timeoutS = Math.min(86400, Math.ceil((options.timeout ?? config.timeout ?? DEFAULT_TIMEOUT_MS) / 1000));
+  const url = `${(config.apiUrl ?? process.env.FLOO_API_URL ?? 'https://api.getfloo.com').replace(/\/+$/, '')}/v1/orgs/sandboxes`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${config.apiKey ?? process.env.FLOO_API_KEY}`,
+      'content-type': 'application/json',
+      ...(config.orgId ?? process.env.FLOO_ORG_ID ? { 'X-Floo-Org-Id': config.orgId ?? process.env.FLOO_ORG_ID } : {}),
+    },
+    body: JSON.stringify({
+      app: config.appName ?? DEFAULT_APP_NAME, preset, size: fit.name, timeout: timeoutS, keep_warm: timeoutS,
+      ...(options.envs && Object.keys(options.envs).length > 0 ? { env: options.envs } : {}),
+    }),
+  });
+  const body: any = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`floo preset create ${response.status}: ${JSON.stringify(body).slice(0, 300)}`);
+  const id = body?.data?.id ?? body?.id;
+  const sandbox = await config._client.sandboxes.fromId(id);
+  if (preset === 'docker') {
+    const proc = await sandbox.exec(['sh', '-c', `mkdir -p /etc/docker && printf '%s' '${DOCKER_DAEMON_JSON}' > /etc/docker/daemon.json`]);
+    const code = await proc.wait();
+    if (code !== 0) throw new Error(`writing /etc/docker/daemon.json exited ${code}`);
+  }
+  return sandbox;
+}
+
 /** A snapshot's id is floo's image id; anything else is a registry tag. */
 function looksLikeImageId(source: string): boolean {
   return !source.includes(':') && !source.includes('/');
@@ -153,6 +195,10 @@ const _floo = defineProvider<any, any>({
           const sandbox = await client.sandboxes.experimentalFromSnapshot(snapshot);
           return { instance: sandbox, instanceId: sandbox.sandboxId };
         }
+        if (process.env.FLOO_PRESET && !snapshotId) {
+          const sandbox = await createFromPreset(config, options, process.env.FLOO_PRESET);
+          return { instance: sandbox, instanceId: sandbox.sandboxId };
+        }
         const source: string | undefined = snapshotId || templateId || imageTag;
         const cacheKey = source ?? DEFAULT_IMAGE;
         let image = config._imageCache.get(cacheKey);
@@ -165,6 +211,12 @@ const _floo = defineProvider<any, any>({
         for (const key of FLOO_CREATE_KEYS) if (options[key] !== undefined) params[key] = options[key];
         const persistent = config.persistent ?? process.env.FLOO_PERSISTENT !== '0';
         if (persistent && params.experimentalPersistent === undefined && !params.command) params.experimentalPersistent = true;
+        // A bench that pauses asks for a persistent sandbox: floo pauses only those, and a
+        // persistent one takes no memory snapshot, so the snapshot flag goes.
+        if (options.flooPersistent) {
+          params.experimentalPersistent = true;
+          delete params.experimentalEnableSnapshot;
+        }
         params.timeoutMs = timeout ?? config.timeout ?? DEFAULT_TIMEOUT_MS;
         if (envs && Object.keys(envs).length > 0) params.env = envs;
         if (name) params.name = name;

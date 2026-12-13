@@ -77,6 +77,7 @@ function pauseParticipant(p: ProviderConfig): ProviderConfig {
   if (p.name === 'upstash') opts.ephemeral = false;
   if (p.name === 'tensorlake') opts.name ??= `bench-pause-${newRunId()}`;
   if (p.name === 'miosa') opts.runtime = 'firecracker';
+  if (p.name === 'floo') opts.flooPersistent = true; // floo pauses only persistent sandboxes
   return { ...p, sandboxOptions: opts };
 }
 
