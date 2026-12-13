@@ -73,7 +73,7 @@ jobs:
               tti-burst100) run tti-burst100 benchmarks/sandbox/tti.bench.ts --iterations 100 --concurrency 100 ;;
               tti) run tti benchmarks/sandbox/tti.bench.ts ;;
               oci-tti) run oci-tti benchmarks/stealth/sandbox/oci-tti.bench.ts ;;
-              fs-api) run fs-api benchmarks/stealth/sandbox/sandbox-fs-api.bench.ts ;;
+              fs-api|fs-api-[0-9]*) run "$(echo "$b" | xargs)" benchmarks/stealth/sandbox/sandbox-fs-api.bench.ts ;;
               *) echo "::warning::unknown bench $b" ;;
             esac
           done

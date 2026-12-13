@@ -37,3 +37,23 @@ process.on('warning', (w) => {
 });
 process.on('exit', () => say(`tally ${JSON.stringify(tally)}`));
 say(`loaded in pid ${process.pid}`);
+
+// Each call the carrier sends straight to a host: its name, bytes sent, bytes back, start and time taken.
+// Lines: "[direct-probe] <iso> part <call> sent=<bytes> back=<bytes> ms=<ms> start=<iso>".
+try {
+  const { realpathSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  const dir = realpathSync(join(process.cwd(), 'node_modules', 'floo-sandbox'));
+  const { Host } = await import(pathToFileURL(join(dir, 'dist', 'carrier.js')).href);
+  const call0 = Host.prototype.call;
+  const head = (m) => { const end = m.indexOf(0x0a); try { return [JSON.parse(Buffer.from(m.subarray(0, end < 0 ? m.length : end)).toString()), end < 0 ? 0 : m.length - end - 1]; } catch { return [{}, 0]; } };
+  Host.prototype.call = async function (link, message) {
+    const [h, sent] = head(message);
+    const t0 = performance.now(), start = now();
+    let back = 0;
+    try { const a = await call0.call(this, link, message); back = a?.[1]?.length ?? 0; return a; }
+    finally { say(`part ${h.call ?? '?'} sent=${sent} back=${back} ms=${(performance.now() - t0).toFixed(1)} start=${start}`); }
+  };
+  say(`parts: timing Host.call from ${dir}`);
+} catch (error) { say(`parts: not timed: ${error.message}`); }
