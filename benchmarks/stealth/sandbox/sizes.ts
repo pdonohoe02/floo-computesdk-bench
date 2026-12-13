@@ -50,9 +50,14 @@ const allTiers = (
  *   sandbox creation time; they run whatever their baseOptions provision.
  */
 export const PROVIDER_SIZE_OPTIONS: Record<string, Partial<Record<MarketSize, Record<string, any> | null>>> = {
-  // floo's fixed sizes are 1/0.5, 2/2 and 4/4 (vCPU/GiB): a tier is run on the smallest that holds
-  // its memory, so small runs on 2 vCPU / 2 GiB and medium on 4 vCPU / 4 GiB; large and xlarge don't fit.
-  floo: { small: { cpu: 2, memoryMiB: 2048 }, medium: { cpu: 4, memoryMiB: 4096 }, large: null, xlarge: null },
+  // floo's fixed sizes are 1/0.5, 2/2, 4/4 and 8/16 (vCPU/GiB): a tier runs on the smallest that
+  // holds it, so small on 2/2, medium on 4/4, large and xlarge on 8/16.
+  floo: {
+    small: { cpu: 2, memoryMiB: 2048 },
+    medium: { cpu: 4, memoryMiB: 4096 },
+    large: { cpu: 8, memoryMiB: 16384 },
+    xlarge: { cpu: 8, memoryMiB: 16384 },
+  },
   // --- raw cpu/memory parameters: all four tiers ---
   'run-cloud': allTiers((c, m) => ({ cpu: c, memory: m })),
   // Modal's VM runtime gives the guest one vCPU per core of cpuLimit. Request

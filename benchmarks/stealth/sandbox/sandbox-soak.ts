@@ -95,6 +95,8 @@ export const SOAK_MAX_LIFETIME_MS: Record<string, number> = {
   superserve: 7 * 24 * 3_600_000,
   miosa: 24 * 3_600_000,
   'run-cloud': 24 * 3_600_000,
+  // floo: 24 hours at most (workers.MAX_TIMEOUT_SECONDS).
+  floo: 24 * 3_600_000,
   // Offstage default lifetime is 15 minutes; max is 24 hours.
   offstage: 24 * 3_600_000,
 };

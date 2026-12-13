@@ -16,7 +16,7 @@
 import { defineProvider, escapeShellArg, resolveVolumeRef, isUnifiedVolumeMounts, withVolumeSettle } from '@computesdk/provider';
 import { FlooClient, NotFoundError, SandboxFilesystemNotFoundError } from 'floo-sandbox';
 
-const DEFAULT_IMAGE = 'node:22';
+const DEFAULT_IMAGE = 'node:22-slim'; // built on every floo host (image.POPULAR)
 const DEFAULT_APP_NAME = 'computesdk-bench';
 const DEFAULT_TIMEOUT_MS = 15 * 60_000;
 
@@ -25,7 +25,13 @@ const FLOO_SIZES = [
   { name: 'small', vcpus: 1, memoryMiB: 512, diskMiB: 4096 },
   { name: 'medium', vcpus: 2, memoryMiB: 2048, diskMiB: 8192 },
   { name: 'large', vcpus: 4, memoryMiB: 4096, diskMiB: 16384 },
+  { name: 'xlarge', vcpus: 8, memoryMiB: 16384, diskMiB: 32768 },
 ] as const;
+const LARGEST = FLOO_SIZES[FLOO_SIZES.length - 1];
+
+/** Sandboxes this run paused and has not resumed: floo's SDK has no status call, and a
+ *  paused one reads as running to `poll`. */
+const PAUSED = new WeakSet<object>();
 
 /** The options floo's `sandboxes.create` takes (floo-sandbox CREATE_TAKES). */
 const FLOO_CREATE_KEYS = [
@@ -114,8 +120,8 @@ function handleOf(sandbox: any) {
   return {
     sandbox,
     sandboxId: sandbox.sandboxId,
-    pause: () => sandbox.experimentalPause(),
-    resume: () => sandbox.experimentalResume(),
+    pause: async () => { await sandbox.experimentalPause(); PAUSED.add(sandbox); },
+    resume: async () => { await sandbox.experimentalResume(); PAUSED.delete(sandbox); },
   };
 }
 
@@ -126,7 +132,7 @@ const _floo = defineProvider<any, any>({
     if (!fit) {
       return {
         status: 'unsupported',
-        reason: `floo's largest sandbox is ${FLOO_SIZES[2].vcpus} vCPUs / ${FLOO_SIZES[2].memoryMiB} MiB; asked ${profile.vcpus} / ${profile.memoryMiB}`,
+        reason: `floo's largest sandbox is ${LARGEST.vcpus} vCPUs / ${LARGEST.memoryMiB} MiB; asked ${profile.vcpus} / ${profile.memoryMiB}`,
       };
     }
     return {
@@ -166,7 +172,7 @@ const _floo = defineProvider<any, any>({
           const map: Record<string, any> = {};
           for (const m of volumes) {
             const ref = resolveVolumeRef(m.volume);
-            map[m.mountPath] = ref.native ?? await client.volumes.fromName(ref.name ?? ref.id, { createIfMissing: true });
+            map[m.mountPath] = ref.native ?? await client.volumes.fromName((ref.name ?? ref.id)!, { createIfMissing: true });
           }
           params.volumes = map;
         }
@@ -209,7 +215,8 @@ const _floo = defineProvider<any, any>({
         }
       },
       getInfo: async (sandbox: any) => {
-        let status = 'running';
+        let status = PAUSED.has(sandbox) ? 'paused' : 'running';
+        if (status === 'paused') return { id: sandbox.sandboxId, provider: 'floo', status, createdAt: new Date(), timeout: DEFAULT_TIMEOUT_MS, metadata: {} };
         try {
           const code = await sandbox.poll();
           if (code !== null) status = code === 0 ? 'stopped' : 'error';

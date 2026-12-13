@@ -248,7 +248,7 @@ const DAX_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
   // Railway sizes via `resources` on create(); matches the 8 vCPU / 16 GiB
   // DAX shape used in the stealth suite.
   railway:      { resources: { cpu: 8, memoryGB: 16 } },
-  floo:         { cpu: 4, memoryMiB: 4096, timeout: 900_000 }, // floo's largest size: 4 vCPU / 4 GiB / 16 GiB disk
+  floo:         { cpu: 8, memoryMiB: 16384, timeout: 900_000 }, // floo xlarge: 8 vCPU / 16 GiB / 32 GiB disk
 };
 
 // Provider-factory overrides for settings the SDK reads only from provider
