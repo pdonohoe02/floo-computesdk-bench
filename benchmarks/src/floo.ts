@@ -16,7 +16,7 @@
 import { defineProvider, escapeShellArg, resolveVolumeRef, isUnifiedVolumeMounts, withVolumeSettle } from '@computesdk/provider';
 import { FlooClient, NotFoundError, SandboxFilesystemNotFoundError } from 'floo-sandbox';
 
-const DEFAULT_IMAGE = 'node:22-slim'; // built on every floo host (image.POPULAR)
+const DEFAULT_IMAGE = 'node:22'; // prebuilt on floo hosts (floo #5840); unlike slim it has openssl
 const DEFAULT_APP_NAME = 'computesdk-bench';
 const DEFAULT_TIMEOUT_MS = 15 * 60_000;
 
