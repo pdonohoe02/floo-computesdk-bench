@@ -314,8 +314,8 @@ importers:
         specifier: ^0.8.3
         version: 0.8.3
       floo-sandbox:
-        specifier: file:vendor/floo-sandbox-0.4.0.tgz
-        version: file:vendor/floo-sandbox-0.4.0.tgz
+        specifier: file:vendor/floo-sandbox-0.5.0.tgz
+        version: file:vendor/floo-sandbox-0.5.0.tgz
       gravixlayer:
         specifier: ^0.1.62
         version: 0.1.62(@opentelemetry/api@1.10.0)
@@ -2848,6 +2848,7 @@ packages:
   '@typespec/ts-http-runtime@0.3.10':
     resolution: {integrity: sha512-vddvvtZ7sejSlCv+OIkn2ztjB1O31Fc2JsxI/YK725r3elXXlF/J3o3lbXJFRhoeWRWK1tjdZ+GTi6Fdtrp+EA==}
     engines: {node: '>=22.0.0'}
+    deprecated: A newer version 0.3.11 has been published.
 
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
@@ -3929,9 +3930,9 @@ packages:
   flatted@3.4.4:
     resolution: {integrity: sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==}
 
-  floo-sandbox@file:vendor/floo-sandbox-0.4.0.tgz:
-    resolution: {integrity: sha512-ZjQ7AiHEMk8LU8aQRR8PKl5S7EoYnk6GvTiQunJ8FJ+CvSxtX9mr5oj87Hxf2cEIV2Hr3mU2lMXb3duff8z09Q==, tarball: file:vendor/floo-sandbox-0.4.0.tgz}
-    version: 0.4.0
+  floo-sandbox@file:vendor/floo-sandbox-0.5.0.tgz:
+    resolution: {integrity: sha512-06hb09d9ZFWgogHedsUSkYz+EG48f7mucFGTUZaXZ5mC6yPk63xpr3Zu6BbNIZuOVkQtoIQwbSsa5hxo82nYzg==, tarball: file:vendor/floo-sandbox-0.5.0.tgz}
+    version: 0.5.0
     engines: {node: '>=22.19.0'}
 
   follow-redirects@1.16.3:
@@ -10373,7 +10374,7 @@ snapshots:
 
   flatted@3.4.4: {}
 
-  floo-sandbox@file:vendor/floo-sandbox-0.4.0.tgz: {}
+  floo-sandbox@file:vendor/floo-sandbox-0.5.0.tgz: {}
 
   follow-redirects@1.16.3: {}
 

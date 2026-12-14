@@ -1,0 +1,128 @@
+# Manual run of every bench behind ComputeSDK's Sandbox Provider Rating, against floo, on GitHub runners.
+name: floo suite
+
+# Each bench runs in its own job with the iterations and knobs ComputeSDK's stealth workflows
+# default to (.computesdk/workflows/stealth-*.yml), scored locally the way the runner scores on
+# ingest (floo-ci/score.mts). The last job folds the scores into an estimated rating with the
+# published weighting (floo-ci/rating.mjs): five equal groups, each the mean of its benches.
+# Soak is left out: it holds a sandbox for ~6 h, past a GitHub runner's job limit.
+on:
+  workflow_dispatch:
+    inputs:
+      benches:
+        description: "Comma list to run a subset (names as in the matrix), or 'all'"
+        required: false
+        default: 'all'
+      floo_persistent:
+        description: "FLOO_PERSISTENT for the adapter ('1' default)"
+        required: false
+        default: '1'
+
+concurrency:
+  group: floo-bench
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+  FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+  FLOO_API_URL: https://api.getfloo.com
+  FLOO_PERSISTENT: ${{ github.event.inputs.floo_persistent || '1' }}
+
+jobs:
+  bench:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    strategy:
+      fail-fast: false
+      # Gentle on prod: at most this many benches at once.
+      max-parallel: 4
+      matrix:
+        include:
+          - { name: tti-burst100, file: benchmarks/sandbox/tti.bench.ts, args: '--iterations 100 --concurrency 100', minutes: 25 }
+          - { name: oci-tti, file: benchmarks/stealth/sandbox/oci-tti.bench.ts, args: '--iterations 5', minutes: 40 }
+          - { name: dax, file: benchmarks/sandbox/dax.bench.ts, args: '', minutes: 60 }
+          - { name: cpu, file: benchmarks/stealth/sandbox/cpu.bench.ts, args: '--iterations 3', minutes: 80 }
+          - { name: cpu-burst, file: benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts, args: '--iterations 5', minutes: 40 }
+          - { name: ci-capabilities, file: benchmarks/stealth/sandbox/sandbox-ci-capabilities.bench.ts, args: '', minutes: 110, preset: docker }
+          - { name: fs-api, file: benchmarks/stealth/sandbox/sandbox-fs-api.bench.ts, args: '', minutes: 60 }
+          - { name: fs-io, file: benchmarks/stealth/sandbox/sandbox-fs-io.bench.ts, args: '--iterations 3', minutes: 110 }
+          - { name: rootfs, file: benchmarks/stealth/sandbox/rootfs.bench.ts, args: '--iterations 2', minutes: 50 }
+          - { name: volumes, file: benchmarks/stealth/sandbox/volumes.bench.ts, args: '--iterations 4', minutes: 50 }
+          - { name: snapshot, file: benchmarks/stealth/sandbox/sandbox-snapshot.bench.ts, args: '--iterations 3', minutes: 50, env: 'BENCH_DOWNTIME_MS=60000' }
+          - { name: snapshot-fanout, file: benchmarks/stealth/sandbox/sandbox-snapshot-fanout.bench.ts, args: '--iterations 3', minutes: 50, env: 'BENCH_FANOUT_COUNT=5' }
+          - { name: filesystem-snapshot, file: benchmarks/stealth/sandbox/filesystem-snapshot.bench.ts, args: '--iterations 3', minutes: 50, env: 'BENCH_DOWNTIME_MS=60000' }
+          - { name: fidelity, file: benchmarks/stealth/sandbox/sandbox-fidelity.bench.ts, args: '--iterations 3', minutes: 50, env: 'BENCH_DOWNTIME_MS=60000' }
+          - { name: pause-resume, file: benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts, args: '--iterations 3', minutes: 50, env: 'BENCH_PAUSE_WAIT_MS=0' }
+          - { name: burst-survival, file: benchmarks/stealth/sandbox/sandbox-burst-survival.bench.ts, args: '--iterations 3', minutes: 40, env: 'BURST_COUNT=5 IDLE_MS=60000' }
+          - { name: os-capabilities, file: benchmarks/stealth/sandbox/os-capabilities.bench.ts, args: '--iterations 3', minutes: 25 }
+    steps:
+      - name: Pick
+        id: pick
+        run: |
+          want="${{ github.event.inputs.benches || 'all' }}"
+          if [ "$want" = all ] || [[ ",${want// /}," == *",${{ matrix.name }},"* ]]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "run=0" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.pick.outputs.run == '1'
+      - uses: pnpm/action-setup@v4
+        if: steps.pick.outputs.run == '1'
+      - uses: actions/setup-node@v4
+        if: steps.pick.outputs.run == '1'
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - name: Install dependencies
+        if: steps.pick.outputs.run == '1'
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+      - name: Record sandboxes before the run
+        if: steps.pick.outputs.run == '1'
+        run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - name: Run ${{ matrix.name }}
+        if: steps.pick.outputs.run == '1'
+        run: |
+          mkdir -p floo-ci-out/logs floo-ci-out/scores
+          log="floo-ci-out/logs/${{ matrix.name }}.log"
+          for kv in ${{ matrix.env }}; do export "$kv"; done
+          if [ -n "${{ matrix.preset }}" ]; then export FLOO_PRESET="${{ matrix.preset }}"; fi
+          set +e
+          NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" timeout "${{ matrix.minutes }}m" \
+            npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
+          echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
+          set -e
+          stats=$(node floo-ci/stats.mjs "$log" || echo '{}')
+          npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" > "floo-ci-out/scores/${{ matrix.name }}.jsonl" || true
+          echo "| ${{ matrix.name }} | $stats | $(tr '\n' ' ' < "floo-ci-out/scores/${{ matrix.name }}.jsonl") |" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Sweep this job's leftover sandboxes
+        if: always() && steps.pick.outputs.run == '1'
+        run: |
+          mkdir -p floo-ci-out/logs
+          node floo-ci/sandboxes.mjs sweep /tmp/before.txt floo-ci-out/logs | tee floo-ci-out/sweep-${{ matrix.name }}.log
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.pick.outputs.run == '1'
+        with:
+          name: floo-suite-${{ matrix.name }}
+          path: floo-ci-out
+          if-no-files-found: warn
+
+  rating:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: floo-suite-*
+          path: suite
+          merge-multiple: true
+      - name: Estimated rating
+        run: node floo-ci/rating.mjs suite/scores | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: floo-suite-rating
+          path: suite
