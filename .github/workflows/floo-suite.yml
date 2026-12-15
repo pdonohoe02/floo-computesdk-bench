@@ -27,6 +27,7 @@ permissions:
 
 env:
   FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+  FLOO_APP_NAME: computesdk-bench
   FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
   FLOO_API_URL: https://api.getfloo.com
   FLOO_PERSISTENT: ${{ github.event.inputs.floo_persistent || '1' }}
