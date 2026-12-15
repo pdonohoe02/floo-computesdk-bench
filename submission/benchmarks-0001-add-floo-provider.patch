@@ -1,4 +1,4 @@
-From f4085729d33258c0454c2fb1e1da2802f532febb Mon Sep 17 00:00:00 2001
+From 013a9be0e6905bdd2aa2d0d3f252e9494fe60fc2 Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <pdonohoe@ascendtradingtech.com>
 Date: Tue, 15 Dec 2026 13:38:15 -0500
 Subject: [PATCH] feat(sandbox): add floo provider
@@ -25,6 +25,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .github/workflows/browser-benchmarks.yml      |  6 +-
  .../browser-throughput-benchmarks.yml         |  6 +-
  .github/workflows/daily-benchmarks.yml        | 54 ++++++------
+ .github/workflows/sandbox-capabilities.yml    |  4 +-
  .github/workflows/sandbox-dax-benchmarks.yml  | 26 ++++--
  .github/workflows/sandbox-tti-benchmarks.yml  | 25 ++++--
  benchmarks/.env.example                       |  3 +
@@ -42,7 +43,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../stealth/sandbox/volumes-adapters.ts       |  1 +
  package.json                                  |  1 +
  pricing.json                                  | 86 +++++++++++++++++++
- 28 files changed, 209 insertions(+), 52 deletions(-)
+ 29 files changed, 212 insertions(+), 53 deletions(-)
 
 diff --git a/.computesdk/workflows/stealth-oci-tti.yml b/.computesdk/workflows/stealth-oci-tti.yml
 index 9650b4e1..986bedbc 100644
@@ -280,6 +281,35 @@ index 2bbccc22..87f25354 100644
  # computesdk:secrets=S3_SNAPSHOT_SECRET_ACCESS_KEY, SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY, SPRITES_TOKEN
  # computesdk:secrets=STEEL_API_KEY, STYNE_API_KEY, SUPERSERVE_API_KEY, TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY
  # computesdk:secrets=TENSORLAKE_FILESYSTEM, TENSORLAKE_ORGANIZATION_ID, TENSORLAKE_PROJECT_ID
+diff --git a/.github/workflows/sandbox-capabilities.yml b/.github/workflows/sandbox-capabilities.yml
+index 1eb8ade1..6e899518 100644
+--- a/.github/workflows/sandbox-capabilities.yml
++++ b/.github/workflows/sandbox-capabilities.yml
+@@ -7,7 +7,7 @@ name: Sandbox Capabilities Matrix
+ # computesdk:secrets=BEAM_WORKSPACE_ID, BENCHMARKS_PLATFORM_API_KEY, BL_API_KEY, BL_WORKSPACE, BUDDY_PROJECT
+ # computesdk:secrets=BUDDY_TOKEN, BUDDY_WORKSPACE, CLOUDFLARE_SANDBOX_URL, CLOUD_RUN_SANDBOX_SECRET
+ # computesdk:secrets=CLOUD_RUN_SANDBOX_URL, CREATEOS_SANDBOX_API_KEY, CSB_API_KEY, DAYTONA_API_KEY, E2B_API_KEY
+-# computesdk:secrets=GMN_API_HOST, GMN_TOKEN, HOPX_API_KEY, ISORUN_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID
++# computesdk:secrets=FLOO_API_KEY, GMN_API_HOST, GMN_TOKEN, HOPX_API_KEY, ISORUN_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID
+ # computesdk:secrets=MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY, NORTHFLANK_PROJECT_ID
+ # computesdk:secrets=NORTHFLANK_TOKEN, RUNLOOP_API_KEY, RUN_CLOUD_API_KEY, SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY
+ # computesdk:secrets=SUPERSERVE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UPSTASH_BOX_API_KEY, VERCEL_PROJECT_ID
+@@ -77,6 +77,7 @@ jobs:
+             createos
+             daytona
+             e2b
++            floo
+             # ec2-firecrab  # pending @computesdk/ec2-firecrab publish + host/vault
+             sfcompute
+             # hopx  # parked — not benchmarked yet
+@@ -191,6 +192,7 @@ jobs:
+             createos) PROVIDER_KEYS='CREATEOS_SANDBOX_API_KEY' ;;
+             daytona) PROVIDER_KEYS='DAYTONA_API_KEY' ;;
+             e2b) PROVIDER_KEYS='E2B_API_KEY' ;;
++            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
+             sfcompute) PROVIDER_KEYS='GMN_API_HOST|GMN_TOKEN' ;;
+             hopx) PROVIDER_KEYS='HOPX_API_KEY' ;;
+             isorun) PROVIDER_KEYS='ISORUN_API_KEY' ;;
 diff --git a/.github/workflows/sandbox-dax-benchmarks.yml b/.github/workflows/sandbox-dax-benchmarks.yml
 index 03c90ac7..8c6f3dbf 100644
 --- a/.github/workflows/sandbox-dax-benchmarks.yml
