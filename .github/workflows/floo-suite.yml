@@ -23,7 +23,8 @@ on:
         default: '1'
 
 concurrency:
-  group: floo-bench
+  # A soak-only run holds a sandbox for hours, so it queues apart from the other benches.
+  group: ${{ github.event.inputs.benches == 'soak' && 'floo-bench-soak' || 'floo-bench' }}
   cancel-in-progress: false
 
 permissions:
