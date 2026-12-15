@@ -72,7 +72,8 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/pkg"
           (cd packages/floo && npx -y pnpm@9.15.0 pack --pack-destination "$GITHUB_WORKSPACE/pkg")
           csdk_sha=$(git -C /tmp/csdk rev-parse HEAD)
-          bench_sha=$(git ls-remote https://github.com/computesdk/benchmarks.git "${{ github.event.inputs.benchmarks_ref || 'master' }}" | cut -f1)
+          # Exact branch match: a bare name also matches e.g. refs/heads/changeset-release/master.
+          bench_sha=$(git ls-remote https://github.com/computesdk/benchmarks.git | awk -v r="refs/heads/${{ github.event.inputs.benchmarks_ref || 'master' }}" '$2 == r { print $1 }')
           [ -n "$bench_sha" ] || bench_sha="${{ github.event.inputs.benchmarks_ref }}"
           echo "benchmarks_sha=$bench_sha" >> "$GITHUB_OUTPUT"
           echo "Submission build: computesdk \`$csdk_sha\`, benchmarks \`$bench_sha\`, $(ls "$GITHUB_WORKSPACE/pkg")" | tee -a "$GITHUB_STEP_SUMMARY"
