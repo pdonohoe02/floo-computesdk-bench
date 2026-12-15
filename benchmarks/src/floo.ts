@@ -15,9 +15,21 @@
  */
 import { defineProvider, escapeShellArg, resolveVolumeRef, isUnifiedVolumeMounts, withVolumeSettle } from '@computesdk/provider';
 import { FlooClient, NotFoundError, SandboxFilesystemNotFoundError } from 'floo-sandbox';
+import { createHash } from 'node:crypto';
 
 const DEFAULT_IMAGE = 'node:22'; // prebuilt on floo hosts (floo #5840); unlike slim it has openssl
-const DEFAULT_APP_NAME = 'computesdk-bench';
+/** floo app names are unique across all of floo, not per org: a fixed name works for the first
+ *  org that takes it and fails for every other with "'computesdk-bench' is taken". So the default
+ *  carries a short digest of the org (or of the API key, when no org is given); FLOO_APP_NAME or
+ *  `appName` names it outright. */
+const APP_NAME_PREFIX = 'computesdk-bench';
+function defaultAppName(config: FlooConfig): string {
+  const named = process.env.FLOO_APP_NAME?.trim();
+  if (named) return named;
+  const owner = config.orgId ?? process.env.FLOO_ORG_ID ?? config.apiKey ?? process.env.FLOO_API_KEY;
+  if (!owner) return APP_NAME_PREFIX;
+  return `${APP_NAME_PREFIX}-${createHash('sha256').update(owner).digest('hex').slice(0, 8)}`;
+}
 const DEFAULT_TIMEOUT_MS = 15 * 60_000;
 
 /** floo's sizes, smallest first: vCPUs, memory MiB, disk MiB (hybrid-sandbox/floo_sandbox/size.py). */
@@ -110,7 +122,7 @@ async function createFromPreset(config: any, options: any, preset: string): Prom
       ...(config.orgId ?? process.env.FLOO_ORG_ID ? { 'X-Floo-Org-Id': config.orgId ?? process.env.FLOO_ORG_ID } : {}),
     },
     body: JSON.stringify({
-      app: config.appName ?? DEFAULT_APP_NAME, preset, size: fit.name, timeout: timeoutS, keep_warm: timeoutS,
+      app: config.appName ?? defaultAppName(config), preset, size: fit.name, timeout: timeoutS, keep_warm: timeoutS,
       ...(options.envs && Object.keys(options.envs).length > 0 ? { env: options.envs } : {}),
     }),
   });
@@ -361,7 +373,7 @@ const _floo = defineProvider<any, any>({
 } as any);
 
 export function floo(config: FlooConfig = {}) {
-  const appName = config.appName ?? DEFAULT_APP_NAME;
+  const appName = config.appName ?? defaultAppName(config);
   return (_floo as any)({ ...config, appName, ...sharedResources(config, appName) });
 }
 
