@@ -23,7 +23,8 @@ on:
         default: '1'
 
 concurrency:
-  group: floo-bench
+  # A soak-only run holds a sandbox for hours, so it queues apart from the other benches.
+  group: ${{ github.event.inputs.benches == 'soak' && 'floo-bench-soak' || 'floo-bench' }}
   cancel-in-progress: false
 
 permissions:
@@ -40,7 +41,7 @@ jobs:
   bench:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 130
+    timeout-minutes: ${{ matrix.job_minutes || 130 }}
     strategy:
       fail-fast: false
       # Gentle on prod: at most this many benches at once.
@@ -66,6 +67,9 @@ jobs:
           - { name: fidelity, file: benchmarks/stealth/sandbox/sandbox-fidelity.bench.ts, args: '--iterations 3', minutes: 50, env: 'BENCH_DOWNTIME_MS=60000' }
           - { name: pause-resume, file: benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts, args: '--iterations 3', minutes: 50, env: 'BENCH_PAUSE_WAIT_MS=0' }
           - { name: burst-survival, file: benchmarks/stealth/sandbox/sandbox-burst-survival.bench.ts, args: '--iterations 3', minutes: 40, env: 'BURST_COUNT=5 IDLE_MS=60000' }
+          # The rated Sandbox Soak: one sandbox checked every 60 s for a 300-minute shift (ComputeSDK
+          # runs 355-minute shifts of a day-long epoch). Not in 'all': it holds a sandbox for 5 h.
+          - { name: soak, file: benchmarks/stealth/sandbox/sandbox-soak.bench.ts, args: '--iterations 1', minutes: 320, job_minutes: 350, env: 'SOAK_SHIFT_MS=18000000 SOAK_EPOCH_MS=86400000 SOAK_CHECK_INTERVAL_MS=60000', opt_in: true }
           - { name: os-capabilities, file: benchmarks/stealth/sandbox/os-capabilities.bench.ts, args: '--iterations 3', minutes: 25 }
     steps:
       - name: Pick
