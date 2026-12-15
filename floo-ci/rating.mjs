@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const GROUPS = {
-  startup: ['tti-burst100', 'oci-tti'],
+  startup: ['tti-burst100', 'oci-tti', 'burst-1k'],
   compute: ['cpu', 'cpu-burst', 'dax', 'ci-capabilities'],
   filesystem: ['fs-api', 'fs-io', 'rootfs', 'volumes'],
   state: ['snapshot', 'snapshot-fanout', 'filesystem-snapshot', 'fidelity', 'pause-resume'],
