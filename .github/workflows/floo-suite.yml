@@ -63,8 +63,11 @@ jobs:
           git -C /tmp/csdk apply "$GITHUB_WORKSPACE/submission/computesdk-0001-add-floo-provider.patch"
           cd /tmp/csdk
           npx -y pnpm@9.15.0 install --no-frozen-lockfile --ignore-scripts --filter '@computesdk/floo...'
-          npx -y pnpm@9.15.0 --filter '@computesdk/floo^...' run build
-          npx -y pnpm@9.15.0 --filter '@computesdk/floo' run build
+          # The workspace has cyclic dependencies (provider, test-utils, daemond, docker), so pnpm's
+          # topological order is unreliable: build what floo needs one at a time, in order.
+          for p in @computesdk/cmd daemond computesdk @computesdk/provider @computesdk/test-utils @computesdk/floo; do
+            npx -y pnpm@9.15.0 --filter "$p" run build
+          done
           FLOO_API_KEY= npx -y pnpm@9.15.0 --filter '@computesdk/floo' run test   # unit tests only
           mkdir -p "$GITHUB_WORKSPACE/pkg"
           (cd packages/floo && npx -y pnpm@9.15.0 pack --pack-destination "$GITHUB_WORKSPACE/pkg")
