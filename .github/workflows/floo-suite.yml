@@ -13,6 +13,10 @@ on:
         description: "Comma list to run a subset (names as in the matrix), or 'all'"
         required: false
         default: 'all'
+      burst_count:
+        description: "Boxes for burst-1k, which runs only when named in benches (ComputeSDK runs 1000)"
+        required: false
+        default: '1000'
       floo_persistent:
         description: "FLOO_PERSISTENT for the adapter ('1' default)"
         required: false
@@ -44,6 +48,9 @@ jobs:
       matrix:
         include:
           - { name: tti-burst100, file: benchmarks/sandbox/tti.bench.ts, args: '--iterations 100 --concurrency 100', minutes: 25 }
+          # The rated "Sandbox Burst TTI 1k": burst_count boxes at once, held 60 s, then probed.
+          # Not in 'all': it holds up to 1000 sandboxes, so it runs only when named.
+          - { name: burst-1k, file: benchmarks/stealth/sandbox/sandbox-burst-tti-1k.bench.ts, args: '--iterations 1', minutes: 40, env: 'IDLE_MS=60000', opt_in: true }
           - { name: oci-tti, file: benchmarks/stealth/sandbox/oci-tti.bench.ts, args: '--iterations 5', minutes: 40 }
           - { name: dax, file: benchmarks/sandbox/dax.bench.ts, args: '', minutes: 60 }
           - { name: cpu, file: benchmarks/stealth/sandbox/cpu.bench.ts, args: '--iterations 3', minutes: 80 }
@@ -65,7 +72,7 @@ jobs:
         id: pick
         run: |
           want="${{ github.event.inputs.benches || 'all' }}"
-          if [ "$want" = all ] || [[ ",${want// /}," == *",${{ matrix.name }},"* ]]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "run=0" >> "$GITHUB_OUTPUT"; fi
+          if { [ "$want" = all ] && [ "${{ matrix.opt_in }}" != true ]; } || [[ ",${want// /}," == *",${{ matrix.name }},"* ]]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "run=0" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.pick.outputs.run == '1'
       - uses: pnpm/action-setup@v4
@@ -89,6 +96,7 @@ jobs:
           mkdir -p floo-ci-out/logs floo-ci-out/scores
           log="floo-ci-out/logs/${{ matrix.name }}.log"
           for kv in ${{ matrix.env }}; do export "$kv"; done
+          export BURST_COUNT="${{ github.event.inputs.burst_count || '1000' }}"
           if [ -n "${{ matrix.preset }}" ]; then export FLOO_PRESET="${{ matrix.preset }}"; fi
           set +e
           NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" timeout "${{ matrix.minutes }}m" \
