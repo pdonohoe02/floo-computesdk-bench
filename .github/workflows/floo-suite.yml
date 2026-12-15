@@ -87,6 +87,11 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
+      - name: Which org the bench key runs in
+        if: steps.pick.outputs.run == '1'
+        run: |
+          curl -fsS -H "Authorization: Bearer $FLOO_API_KEY" "$FLOO_API_URL/v1/orgs" \
+            | jq -r --arg id "$FLOO_ORG_ID" '(.orgs // .data // .)[] | select(.id == $id) | "bench org: \(.name) plan=\(.plan)"'
       - name: Record sandboxes before the run
         if: steps.pick.outputs.run == '1'
         run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
