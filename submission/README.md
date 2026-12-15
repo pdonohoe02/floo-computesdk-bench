@@ -56,7 +56,7 @@ Public claims to confirm before sending:
 
 ## Identity
 
-Both patches are authored `Patrick Donohoe <pdonohoe@ascendtradingtech.com>` from this machine's git config. Decide which name and email (and GitHub account) should appear on the public PRs and re-author before sending (`git commit --amend --reset-author`). The commit messages name no internal projects or people.
+Both patches are authored `Patrick Donohoe <patrick@getfloo.com>` (Patrick's choice, 2026-12-15). Commit as that identity when sending (`git am` keeps it; set `user.email` to patrick@getfloo.com on the sending machine so the committer matches). The commit messages name no internal projects or people.
 
 ## The ComputeSDK account (create later, not yet)
 

@@ -1,6 +1,6 @@
-From 013a9be0e6905bdd2aa2d0d3f252e9494fe60fc2 Mon Sep 17 00:00:00 2001
-From: Patrick Donohoe <pdonohoe@ascendtradingtech.com>
-Date: Tue, 15 Dec 2026 13:38:15 -0500
+From 9430ac3887440fa4010ffe641de4ca084b3b9188 Mon Sep 17 00:00:00 2001
+From: Patrick Donohoe <patrick@getfloo.com>
+Date: Tue, 15 Dec 2026 14:25:36 -0500
 Subject: [PATCH] feat(sandbox): add floo provider
 
 Registers @computesdk/floo in the sandbox, stealth and reliability
