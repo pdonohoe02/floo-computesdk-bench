@@ -449,6 +449,7 @@ export const task = defineTask<ProviderConfig>(async (ctx) => {
         }
       } catch (err) {
         snapshotError = formatError(err);
+        console.error(`[floo-debug] ${new Date().toISOString()} snapshot lifecycle failed: ${snapshotError}`);
         log('snapshot lifecycle failed', { level: 'warn', meta: { error: snapshotError } });
       }
     } else {
