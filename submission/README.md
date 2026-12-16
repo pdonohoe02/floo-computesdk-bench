@@ -53,6 +53,8 @@ Public claims to confirm before sending:
 - The `pricing.json` entry cites https://getfloo.com/docs/guides/sandboxes#pricing (rates read from floo-docs main, not from the live page) and leaves storage and egress `unknown`, since the docs publish no sandbox storage or egress rate.
 - With no org given, the default app name is a digest of the API key (8 hex characters of its SHA-256).
 
+- floo-sandbox 0.6.1 gives a persistent sandbox a 24 h lifetime client-side, whatever `timeout` says (the server would honour it). The package README says so, and the benchmarks patch sends floo's CI-capabilities deadline box through the docker preset, which ends at its timeout (checked live on dev: alive to 82 s, gone by 112 s of a 90 s timeout). The real fix is an SDK release that keeps an explicit timeout on a persistent sandbox; it needs Patrick's tag approval.
+
 ## Identity
 
 Both patches are authored `Patrick Donohoe <patrick@getfloo.com>` (Patrick's choice, 2026-12-15). Commit as that identity when sending (`git am` keeps it; set `user.email` to patrick@getfloo.com on the sending machine so the committer matches). The commit messages name no internal projects or people.
