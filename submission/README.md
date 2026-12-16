@@ -11,7 +11,7 @@ So there are two drafts:
 | File | Goes to | Base |
 |---|---|---|
 | `computesdk-0001-add-floo-provider.patch` | PR to `computesdk/computesdk`: new `packages/floo` + changeset | `96b37b4` (main, 2026-12-15) |
-| `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `0d8be73` (master, 2026-12-15) |
+| `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `d5c5301` (master, 2026-12-16) |
 
 ComputeSDK says they do the benchmarks wiring themselves, so the second patch is a head start for them, not a requirement.
 
@@ -52,11 +52,12 @@ Public claims to confirm before sending:
 - The package README lists an **xlarge** size (8 vCPU / 16 GiB / 32 GiB disk). floo's public sandbox docs list only small, medium and large, though the DAX runs use xlarge. Either document xlarge or drop it from the README.
 - The `pricing.json` entry cites https://getfloo.com/docs/guides/sandboxes#pricing (rates read from floo-docs main, not from the live page) and leaves storage and egress `unknown`, since the docs publish no sandbox storage or egress rate.
 - With no org given, the default app name is a digest of the API key (8 hex characters of its SHA-256).
-- The benchmarks patch also regenerates two browser workflows' secret declarations: upstream master is missing `ANCHORBROWSER_API_KEY` there, so its own `--check` step fails without it.
+
+- floo-sandbox 0.6.1 gives a persistent sandbox a 24 h lifetime client-side, whatever `timeout` says (the server would honour it). The package README says so, and the benchmarks patch sends floo's CI-capabilities deadline box through the docker preset, which ends at its timeout (checked live on dev: alive to 82 s, gone by 112 s of a 90 s timeout). The real fix is an SDK release that keeps an explicit timeout on a persistent sandbox; it needs Patrick's tag approval.
 
 ## Identity
 
-Both patches are authored `Patrick Donohoe <pdonohoe@ascendtradingtech.com>` from this machine's git config. Decide which name and email (and GitHub account) should appear on the public PRs and re-author before sending (`git commit --amend --reset-author`). The commit messages name no internal projects or people.
+Both patches are authored `Patrick Donohoe <patrick@getfloo.com>` (Patrick's choice, 2026-12-15). Commit as that identity when sending (`git am` keeps it; set `user.email` to patrick@getfloo.com on the sending machine so the committer matches). The commit messages name no internal projects or people.
 
 ## The ComputeSDK account (create later, not yet)
 

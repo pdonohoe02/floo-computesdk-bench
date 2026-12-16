@@ -1,4 +1,4 @@
-From a128a994332c4a3823933267d6fd559b9187b094 Mon Sep 17 00:00:00 2001
+From 3298063befcb02d86e41169ff8e18f2e406d14f5 Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Tue, 15 Dec 2026 14:25:36 -0500
 Subject: [PATCH] feat(sandbox): add floo provider
@@ -30,7 +30,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  benchmarks/stealth/composite/providers.ts     |  1 +
  benchmarks/stealth/sandbox/oci-tti.ts         |  2 +
  benchmarks/stealth/sandbox/providers.ts       |  6 ++
- .../stealth/sandbox/resource-options.ts       |  3 +
+ .../stealth/sandbox/resource-options.ts       |  4 +
  .../sandbox/sandbox-pause-resume.bench.ts     |  1 +
  .../sandbox/sandbox-reliability.providers.ts  |  6 ++
  benchmarks/stealth/sandbox/sandbox-soak.ts    |  2 +
@@ -38,7 +38,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../stealth/sandbox/volumes-adapters.ts       |  1 +
  package.json                                  |  1 +
  pricing.json                                  | 86 +++++++++++++++++++
- 27 files changed, 200 insertions(+), 40 deletions(-)
+ 27 files changed, 201 insertions(+), 40 deletions(-)
 
 diff --git a/.computesdk/workflows/stealth-oci-tti.yml b/.computesdk/workflows/stealth-oci-tti.yml
 index 46509d6c..4f8de85b 100644
@@ -473,7 +473,7 @@ index a36057ea..064f9521 100644
      name: 'tangle',
      requiredEnvVars: ['TANGLE_API_KEY'],
 diff --git a/benchmarks/stealth/sandbox/resource-options.ts b/benchmarks/stealth/sandbox/resource-options.ts
-index 5b84e07e..21b590e7 100644
+index 5b84e07e..0bc5f7fa 100644
 --- a/benchmarks/stealth/sandbox/resource-options.ts
 +++ b/benchmarks/stealth/sandbox/resource-options.ts
 @@ -25,6 +25,7 @@ export const LARGE_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
@@ -484,12 +484,13 @@ index 5b84e07e..21b590e7 100644
    luxor:        { cpuCores: 8, memoryMb: 16384, diskSizeGb: 20 }, // default disk cannot hold the OpenCode install
    tensorlake:   { cpus: 8, memoryMb: 16000 },               // per-sandbox RAM cap is 16000 MB
    isorun:       { vcpus: 8, memMiB: 16384 },
-@@ -137,6 +138,8 @@ export function getCiSandboxOptions(
+@@ -137,6 +138,9 @@ export function getCiSandboxOptions(
      options.templateId = SUPERSERVE_CI_TEMPLATE_ID;
      options.autoDeleteSeconds = 0;
    }
-+  // floo starts Docker only in a sandbox made from its docker preset.
-+  if (provider === 'floo' && purpose === 'workload') options.preset = 'docker';
++  // floo starts Docker only in a sandbox made from its docker preset. The deadline box uses it
++  // too: a preset sandbox ends at its timeout, where a persistent one lives a day.
++  if (provider === 'floo') options.preset = 'docker';
    if (provider === 'sandbox0') {
      options.ttl = Math.ceil(timeoutMs / 1000);
      options.hardTtl = options.ttl;

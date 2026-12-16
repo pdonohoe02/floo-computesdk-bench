@@ -1,4 +1,4 @@
-From 4450776c95621d9a76b27bcfab84e70cb50fd2d2 Mon Sep 17 00:00:00 2001
+From 91388497c4b0f3b03f66d2e8d579722886fcaab0 Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Tue, 15 Dec 2026 14:25:35 -0500
 Subject: [PATCH] feat(floo): add floo provider
@@ -45,7 +45,7 @@ index 0000000..71351ec
 +Add the floo provider: Firecracker micro-VM sandboxes on floo-sandbox, with persistent processes, pause/resume, memory snapshots, volumes and tunnel URLs.
 diff --git a/packages/floo/README.md b/packages/floo/README.md
 new file mode 100644
-index 0000000..f8b0392
+index 0000000..ac3e876
 --- /dev/null
 +++ b/packages/floo/README.md
 @@ -0,0 +1,85 @@
@@ -118,7 +118,7 @@ index 0000000..f8b0392
 +
 +## Behaviour
 +
-+- **Persistent by default.** A persistent sandbox keeps what runs in it between commands, can pause and resume, and lives up to 24 hours. Pass `persistent: false` in config for sandboxes that start a machine only while a command runs.
++- **Persistent by default.** A persistent sandbox keeps what runs in it between commands, can pause and resume, and lives 24 hours: floo-sandbox gives it a day whatever `timeout` says, so a persistent sandbox does not end at a create `timeout`. Pass `persistent: false` in config for sandboxes that start a machine only while a command runs.
 +- **Pause and resume** are on the instance handle: `sandbox.getInstance().pause()` / `.resume()`.
 +- **Snapshots** are memory snapshots: the source keeps running, and `create({ snapshotId })` restores one, processes included. A snapshot expires by itself.
 +- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22`.
