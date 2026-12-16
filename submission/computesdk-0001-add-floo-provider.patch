@@ -1,6 +1,6 @@
-From 1de7301a6dedb5922f1dc29927da82578f7d2531 Mon Sep 17 00:00:00 2001
-From: Patrick Donohoe <pdonohoe@ascendtradingtech.com>
-Date: Tue, 15 Dec 2026 13:33:03 -0500
+From 4450776c95621d9a76b27bcfab84e70cb50fd2d2 Mon Sep 17 00:00:00 2001
+From: Patrick Donohoe <patrick@getfloo.com>
+Date: Tue, 15 Dec 2026 14:25:35 -0500
 Subject: [PATCH] feat(floo): add floo provider
 
 Sandboxes on floo-sandbox (npm), floo's Node client. Persistent by
