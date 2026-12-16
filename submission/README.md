@@ -11,7 +11,7 @@ So there are two drafts:
 | File | Goes to | Base |
 |---|---|---|
 | `computesdk-0001-add-floo-provider.patch` | PR to `computesdk/computesdk`: new `packages/floo` + changeset | `96b37b4` (main, 2026-12-15) |
-| `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `0d8be73` (master, 2026-12-15) |
+| `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `d5c5301` (master, 2026-12-16) |
 
 ComputeSDK says they do the benchmarks wiring themselves, so the second patch is a head start for them, not a requirement.
 
@@ -52,7 +52,6 @@ Public claims to confirm before sending:
 - The package README lists an **xlarge** size (8 vCPU / 16 GiB / 32 GiB disk). floo's public sandbox docs list only small, medium and large, though the DAX runs use xlarge. Either document xlarge or drop it from the README.
 - The `pricing.json` entry cites https://getfloo.com/docs/guides/sandboxes#pricing (rates read from floo-docs main, not from the live page) and leaves storage and egress `unknown`, since the docs publish no sandbox storage or egress rate.
 - With no org given, the default app name is a digest of the API key (8 hex characters of its SHA-256).
-- The benchmarks patch also regenerates two browser workflows' secret declarations: upstream master is missing `ANCHORBROWSER_API_KEY` there, so its own `--check` step fails without it.
 
 ## Identity
 
