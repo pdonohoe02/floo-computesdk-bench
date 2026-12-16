@@ -157,9 +157,10 @@ jobs:
           tgz=$(ls "$GITHUB_WORKSPACE"/pkg/*.tgz)
           # The patch names @computesdk/floo from npm; until it is published, take the packed build.
           # floo-ci/sandboxes.mjs imports floo-sandbox directly, so it is a direct dependency here.
-          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("bench/package.json"));p.dependencies["@computesdk/floo"]="file:"+process.argv[1];p.dependencies["floo-sandbox"]="^0.6.1";fs.writeFileSync("bench/package.json",JSON.stringify(p,null,2)+"\n")' "$tgz"
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("bench/package.json"));p.dependencies["@computesdk/floo"]="file:"+process.argv[1];const sdk=fs.readdirSync("vendor-sdk").find(f=>f.endsWith(".tgz"));const v=sdk?"file:"+process.cwd()+"/vendor-sdk/"+sdk:"^0.6.1";p.dependencies["floo-sandbox"]=v;if(sdk){p.pnpm=p.pnpm||{};p.pnpm.overrides={...(p.pnpm.overrides||{}),"floo-sandbox":v};}fs.writeFileSync("bench/package.json",JSON.stringify(p,null,2)+"\n")' "$tgz"
           cd bench
           pnpm install --no-frozen-lockfile --ignore-scripts
+          echo "floo-sandbox in use: $(node -p 'require("floo-sandbox/package.json").version') from $(node -p 'require("./package.json").dependencies["floo-sandbox"]')" | tee -a "$GITHUB_STEP_SUMMARY"
           pnpm -r --filter './packages/**' run build
       - name: Record sandboxes before the run
         if: steps.pick.outputs.run == '1'
