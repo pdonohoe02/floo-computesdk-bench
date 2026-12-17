@@ -1,4 +1,4 @@
-From 3298063befcb02d86e41169ff8e18f2e406d14f5 Mon Sep 17 00:00:00 2001
+From dc05e207a1b71d023cd7bebf010626dad3bf6b1c Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Tue, 15 Dec 2026 14:25:36 -0500
 Subject: [PATCH] feat(sandbox): add floo provider
@@ -19,8 +19,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../workflows/stealth-sandbox-rootfs.yml      |  2 +
  .../stealth-sandbox-snapshot-fanout.yml       |  1 +
  .../workflows/stealth-sandbox-volumes.yml     |  2 +
- .github/workflows/daily-benchmarks.yml        | 41 ++++-----
- .github/workflows/sandbox-capabilities.yml    |  4 +-
+ .github/workflows/daily-benchmarks.yml        |  4 +-
  .github/workflows/sandbox-dax-benchmarks.yml  | 26 ++++--
  .github/workflows/sandbox-tti-benchmarks.yml  | 25 ++++--
  benchmarks/.env.example                       |  3 +
@@ -38,29 +37,29 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../stealth/sandbox/volumes-adapters.ts       |  1 +
  package.json                                  |  1 +
  pricing.json                                  | 86 +++++++++++++++++++
- 27 files changed, 201 insertions(+), 40 deletions(-)
+ 26 files changed, 179 insertions(+), 21 deletions(-)
 
 diff --git a/.computesdk/workflows/stealth-oci-tti.yml b/.computesdk/workflows/stealth-oci-tti.yml
-index 46509d6c..4f8de85b 100644
+index 07d15acf..5ec6e374 100644
 --- a/.computesdk/workflows/stealth-oci-tti.yml
 +++ b/.computesdk/workflows/stealth-oci-tti.yml
-@@ -87,6 +87,7 @@ jobs:
+@@ -86,6 +86,7 @@ jobs:
+           - sfcompute
            - gravixlayer
-           - lelantos
            - lumicage
 +          - floo
            - mosaic
            - novita
            - superserve
-@@ -140,6 +141,7 @@ jobs:
+@@ -138,6 +139,7 @@ jobs:
+             sfcompute) PROVIDER_KEYS='' ;;
              gravixlayer) PROVIDER_KEYS='GRAVIXLAYER_API_KEY' ;;
-             lelantos) PROVIDER_KEYS='LELANTOS_API_KEY|LELANTOS_DOMAIN' ;;
              lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
 +            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
              mosaic) PROVIDER_KEYS='MOSAIC_API_URL|MOSAIC_API_TOKEN' ;;
              novita) PROVIDER_KEYS='NOVITA_API_KEY' ;;
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
-@@ -295,6 +297,7 @@ jobs:
+@@ -294,6 +296,7 @@ jobs:
            - codewire
            - digitalocean
            - lumicage
@@ -68,7 +67,7 @@ index 46509d6c..4f8de85b 100644
            - tangle
            - superserve
            - luxor
-@@ -405,6 +408,7 @@ jobs:
+@@ -406,6 +409,7 @@ jobs:
              codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
              digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
              lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
@@ -77,10 +76,10 @@ index 46509d6c..4f8de85b 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-provider-weekly-composite.yml b/.computesdk/workflows/stealth-provider-weekly-composite.yml
-index a234b8b3..84c60f59 100644
+index 54bad4d5..ea83ff5e 100644
 --- a/.computesdk/workflows/stealth-provider-weekly-composite.yml
 +++ b/.computesdk/workflows/stealth-provider-weekly-composite.yml
-@@ -123,6 +123,7 @@ jobs:
+@@ -122,6 +122,7 @@ jobs:
            - codewire
            - digitalocean
            - lumicage
@@ -89,10 +88,10 @@ index a234b8b3..84c60f59 100644
            - superserve
            - luxor
 diff --git a/.computesdk/workflows/stealth-sandbox-burst-survival.yml b/.computesdk/workflows/stealth-sandbox-burst-survival.yml
-index 89b42d64..dedf4065 100644
+index 92560f8e..8c3d4dc7 100644
 --- a/.computesdk/workflows/stealth-sandbox-burst-survival.yml
 +++ b/.computesdk/workflows/stealth-sandbox-burst-survival.yml
-@@ -211,6 +211,7 @@ jobs:
+@@ -208,6 +208,7 @@ jobs:
              codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
              digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
              lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
@@ -101,10 +100,10 @@ index 89b42d64..dedf4065 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml b/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
-index ca50194d..f669067c 100644
+index b0e85218..08649e08 100644
 --- a/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
 +++ b/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
-@@ -215,6 +215,7 @@ jobs:
+@@ -212,6 +212,7 @@ jobs:
              codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
              digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
              lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
@@ -113,23 +112,23 @@ index ca50194d..f669067c 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-sandbox-reliability.yml b/.computesdk/workflows/stealth-sandbox-reliability.yml
-index a5038bcb..24714e7a 100644
+index 3772bd86..6a1d0fd8 100644
 --- a/.computesdk/workflows/stealth-sandbox-reliability.yml
 +++ b/.computesdk/workflows/stealth-sandbox-reliability.yml
 @@ -67,7 +67,7 @@ jobs:
              curl -fsSL https://get.namespace.so/cloud/install.sh | sh || true
            fi
            if command -v nsc >/dev/null 2>&1; then
--            . ./benchmarks/stealth/scripts/load-vault-secrets.sh '^(AGENT37_API_KEY|ARCHIL_API_KEY|ARCHIL_DISK_ID_SANDBOX|ARCHIL_REGION|ARKER_API_KEY|BEAM_TOKEN|BEAM_WORKSPACE_ID|BENCHMARKS_PLATFORM_API_KEY|BL_API_KEY|BL_WORKSPACE|BOAT_API_KEY|BOAT_API_KEY|BOXLITE_API_KEY|AMBER_API_KEY|CODEWIRE_API_KEY|DIGITALOCEAN_ACCESS_TOKEN|LUMICAGE_API_KEY|BRIQ_API_KEY|BUDDY_PROJECT|BUDDY_TOKEN|BUDDY_WORKSPACE|CLOUDFLARE_SANDBOX_URL|CLOUD_RUN_SANDBOX_SECRET|CLOUD_RUN_SANDBOX_URL|COLLIMATE_API_KEY|CREATEOS_SANDBOX_API_KEY|DAYTONA_API_KEY|E2B_API_KEY|FREESTYLE_API_KEY|GMN_TOKEN|HOPX_API_KEY|ISORUN_API_KEY|KOSA8_API_KEY|LELANTOS_API_KEY|LIGHTNING_API_KEY|LITHOSBOX_API_KEY|MIOSA_API_KEY|MODAL_TOKEN_ID|MODAL_TOKEN_SECRET|MOSAIC_API_TOKEN|MOSAIC_API_URL|MSB_API_KEY|NEEVCLOUD_API_KEY|NORTHFLANK_PROJECT_ID|NORTHFLANK_TOKEN|NOVITA_API_KEY|NSC_TOKEN|OFFSTAGE_API_KEY|OPENCOMPUTER_API_KEY|OPENCOMPUTER_API_URL|PROMIGENCE_API_KEY|QUILT_API_KEY|QUILT_BASE_URL|RAILWAY_API_TOKEN|RAILWAY_ENVIRONMENT_ID|RUNLOOP_API_KEY|RUN_CLOUD_API_KEY|SAIL_API_KEY|SANDBOX0_TOKEN|SANDBOX_API_KEY|SPRITES_TOKEN|STYNE_API_KEY|GROUNDBOX_API_KEY|HEAVEN_API_KEY|ORBLE_API_KEY|PETHOST_TOKEN|KUBI_API_KEY|TANGLE_API_KEY|SUPERSERVE_API_KEY|TENKI_API_KEY|TENSORLAKE_API_KEY|UNO_API_KEY|UPSTASH_BOX_API_KEY|VERCEL_PROJECT_ID|VERCEL_TEAM_ID|VERCEL_TOKEN)=' || true
-+            . ./benchmarks/stealth/scripts/load-vault-secrets.sh '^(AGENT37_API_KEY|ARCHIL_API_KEY|ARCHIL_DISK_ID_SANDBOX|ARCHIL_REGION|ARKER_API_KEY|BEAM_TOKEN|BEAM_WORKSPACE_ID|BENCHMARKS_PLATFORM_API_KEY|BL_API_KEY|BL_WORKSPACE|BOAT_API_KEY|BOAT_API_KEY|BOXLITE_API_KEY|AMBER_API_KEY|CODEWIRE_API_KEY|DIGITALOCEAN_ACCESS_TOKEN|LUMICAGE_API_KEY|FLOO_API_KEY|BRIQ_API_KEY|BUDDY_PROJECT|BUDDY_TOKEN|BUDDY_WORKSPACE|CLOUDFLARE_SANDBOX_URL|CLOUD_RUN_SANDBOX_SECRET|CLOUD_RUN_SANDBOX_URL|COLLIMATE_API_KEY|CREATEOS_SANDBOX_API_KEY|DAYTONA_API_KEY|E2B_API_KEY|FREESTYLE_API_KEY|GMN_TOKEN|HOPX_API_KEY|ISORUN_API_KEY|KOSA8_API_KEY|LELANTOS_API_KEY|LIGHTNING_API_KEY|LITHOSBOX_API_KEY|MIOSA_API_KEY|MODAL_TOKEN_ID|MODAL_TOKEN_SECRET|MOSAIC_API_TOKEN|MOSAIC_API_URL|MSB_API_KEY|NEEVCLOUD_API_KEY|NORTHFLANK_PROJECT_ID|NORTHFLANK_TOKEN|NOVITA_API_KEY|NSC_TOKEN|OFFSTAGE_API_KEY|OPENCOMPUTER_API_KEY|OPENCOMPUTER_API_URL|PROMIGENCE_API_KEY|QUILT_API_KEY|QUILT_BASE_URL|RAILWAY_API_TOKEN|RAILWAY_ENVIRONMENT_ID|RUNLOOP_API_KEY|RUN_CLOUD_API_KEY|SAIL_API_KEY|SANDBOX0_TOKEN|SANDBOX_API_KEY|SPRITES_TOKEN|STYNE_API_KEY|GROUNDBOX_API_KEY|HEAVEN_API_KEY|ORBLE_API_KEY|PETHOST_TOKEN|KUBI_API_KEY|TANGLE_API_KEY|SUPERSERVE_API_KEY|TENKI_API_KEY|TENSORLAKE_API_KEY|UNO_API_KEY|UPSTASH_BOX_API_KEY|VERCEL_PROJECT_ID|VERCEL_TEAM_ID|VERCEL_TOKEN)=' || true
+-            . ./benchmarks/stealth/scripts/load-vault-secrets.sh '^(AGENT37_API_KEY|ARCHIL_API_KEY|ARCHIL_DISK_ID_SANDBOX|ARCHIL_REGION|ARKER_API_KEY|BEAM_TOKEN|BEAM_WORKSPACE_ID|BENCHMARKS_PLATFORM_API_KEY|BL_API_KEY|BL_WORKSPACE|BOAT_API_KEY|BOXLITE_API_KEY|AMBER_API_KEY|CODEWIRE_API_KEY|DIGITALOCEAN_ACCESS_TOKEN|LUMICAGE_API_KEY|BRIQ_API_KEY|BUDDY_PROJECT|BUDDY_TOKEN|BUDDY_WORKSPACE|CLOUDFLARE_SANDBOX_URL|CLOUD_RUN_SANDBOX_SECRET|CLOUD_RUN_SANDBOX_URL|COLLIMATE_API_KEY|CREATEOS_SANDBOX_API_KEY|DAYTONA_API_KEY|E2B_API_KEY|FREESTYLE_API_KEY|GMN_TOKEN|ISORUN_API_KEY|KOSA8_API_KEY|LIGHTNING_API_KEY|LITHOSBOX_API_KEY|MIOSA_API_KEY|MODAL_TOKEN_ID|MODAL_TOKEN_SECRET|MOSAIC_API_TOKEN|MOSAIC_API_URL|MSB_API_KEY|NORTHFLANK_PROJECT_ID|NORTHFLANK_TOKEN|NOVITA_API_KEY|NSC_TOKEN|OFFSTAGE_API_KEY|OPENCOMPUTER_API_KEY|OPENCOMPUTER_API_URL|PROMIGENCE_API_KEY|QUILT_API_KEY|QUILT_BASE_URL|RAILWAY_API_TOKEN|RAILWAY_ENVIRONMENT_ID|RUNLOOP_API_KEY|RUN_CLOUD_API_KEY|SAIL_API_KEY|SANDBOX0_TOKEN|SANDBOX_API_KEY|SPRITES_TOKEN|STYNE_API_KEY|GROUNDBOX_API_KEY|HEAVEN_API_KEY|ORBLE_API_KEY|PETHOST_TOKEN|KUBI_API_KEY|TANGLE_API_KEY|SUPERSERVE_API_KEY|TENKI_API_KEY|TENSORLAKE_API_KEY|UNO_API_KEY|UPSTASH_BOX_API_KEY|VERCEL_PROJECT_ID|VERCEL_TEAM_ID|VERCEL_TOKEN|CSB_API_KEY|GRAVIXLAYER_API_KEY)=' || true
++            . ./benchmarks/stealth/scripts/load-vault-secrets.sh '^(AGENT37_API_KEY|ARCHIL_API_KEY|ARCHIL_DISK_ID_SANDBOX|ARCHIL_REGION|ARKER_API_KEY|BEAM_TOKEN|BEAM_WORKSPACE_ID|BENCHMARKS_PLATFORM_API_KEY|BL_API_KEY|BL_WORKSPACE|BOAT_API_KEY|BOXLITE_API_KEY|AMBER_API_KEY|CODEWIRE_API_KEY|DIGITALOCEAN_ACCESS_TOKEN|LUMICAGE_API_KEY|FLOO_API_KEY|BRIQ_API_KEY|BUDDY_PROJECT|BUDDY_TOKEN|BUDDY_WORKSPACE|CLOUDFLARE_SANDBOX_URL|CLOUD_RUN_SANDBOX_SECRET|CLOUD_RUN_SANDBOX_URL|COLLIMATE_API_KEY|CREATEOS_SANDBOX_API_KEY|DAYTONA_API_KEY|E2B_API_KEY|FREESTYLE_API_KEY|GMN_TOKEN|ISORUN_API_KEY|KOSA8_API_KEY|LIGHTNING_API_KEY|LITHOSBOX_API_KEY|MIOSA_API_KEY|MODAL_TOKEN_ID|MODAL_TOKEN_SECRET|MOSAIC_API_TOKEN|MOSAIC_API_URL|MSB_API_KEY|NORTHFLANK_PROJECT_ID|NORTHFLANK_TOKEN|NOVITA_API_KEY|NSC_TOKEN|OFFSTAGE_API_KEY|OPENCOMPUTER_API_KEY|OPENCOMPUTER_API_URL|PROMIGENCE_API_KEY|QUILT_API_KEY|QUILT_BASE_URL|RAILWAY_API_TOKEN|RAILWAY_ENVIRONMENT_ID|RUNLOOP_API_KEY|RUN_CLOUD_API_KEY|SAIL_API_KEY|SANDBOX0_TOKEN|SANDBOX_API_KEY|SPRITES_TOKEN|STYNE_API_KEY|GROUNDBOX_API_KEY|HEAVEN_API_KEY|ORBLE_API_KEY|PETHOST_TOKEN|KUBI_API_KEY|TANGLE_API_KEY|SUPERSERVE_API_KEY|TENKI_API_KEY|TENSORLAKE_API_KEY|UNO_API_KEY|UPSTASH_BOX_API_KEY|VERCEL_PROJECT_ID|VERCEL_TEAM_ID|VERCEL_TOKEN|CSB_API_KEY|GRAVIXLAYER_API_KEY)=' || true
              # . ./benchmarks/stealth/scripts/load-vault-secrets.sh '^(INSTABOX_API_KEY)=' || true
              if [ -n "${ARCHIL_DISK_ID_SANDBOX:-}" ]; then export ARCHIL_DISK_ID="$ARCHIL_DISK_ID_SANDBOX"; fi
            fi
 diff --git a/.computesdk/workflows/stealth-sandbox-rootfs.yml b/.computesdk/workflows/stealth-sandbox-rootfs.yml
-index 73fe87da..a4f9871a 100644
+index be0d18dc..204747d2 100644
 --- a/.computesdk/workflows/stealth-sandbox-rootfs.yml
 +++ b/.computesdk/workflows/stealth-sandbox-rootfs.yml
-@@ -119,6 +119,7 @@ jobs:
+@@ -117,6 +117,7 @@ jobs:
            - codewire
            - digitalocean
            - lumicage
@@ -137,7 +136,7 @@ index 73fe87da..a4f9871a 100644
            - tangle
            - superserve
            - luxor
-@@ -233,6 +234,7 @@ jobs:
+@@ -229,6 +230,7 @@ jobs:
              codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
              digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
              lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
@@ -146,10 +145,10 @@ index 73fe87da..a4f9871a 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml b/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
-index e7c7ec50..42a1b347 100644
+index 681d8bdc..ed521f19 100644
 --- a/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
 +++ b/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
-@@ -219,6 +219,7 @@ jobs:
+@@ -216,6 +216,7 @@ jobs:
              codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
              digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
              lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
@@ -158,10 +157,10 @@ index e7c7ec50..42a1b347 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-sandbox-volumes.yml b/.computesdk/workflows/stealth-sandbox-volumes.yml
-index bac3e9f5..5228b77d 100644
+index 532ced1a..a6806277 100644
 --- a/.computesdk/workflows/stealth-sandbox-volumes.yml
 +++ b/.computesdk/workflows/stealth-sandbox-volumes.yml
-@@ -121,6 +121,7 @@ jobs:
+@@ -120,6 +120,7 @@ jobs:
            - codewire
            - digitalocean
            - lumicage
@@ -169,7 +168,7 @@ index bac3e9f5..5228b77d 100644
            - tangle
            - superserve
            - luxor
-@@ -307,6 +308,7 @@ jobs:
+@@ -304,6 +305,7 @@ jobs:
              codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
              digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
              lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
@@ -178,88 +177,22 @@ index bac3e9f5..5228b77d 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY|SUPERSERVE_VOLUME_TEMPLATE_ID' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.github/workflows/daily-benchmarks.yml b/.github/workflows/daily-benchmarks.yml
-index 7892a301..fd352b9e 100644
+index fdc55dc7..a62894a9 100644
 --- a/.github/workflows/daily-benchmarks.yml
 +++ b/.github/workflows/daily-benchmarks.yml
-@@ -17,26 +17,27 @@ name: Daily Benchmarks
+@@ -16,8 +16,8 @@ name: Daily Benchmarks
+ # computesdk:secrets=CLOUD_RUN_SANDBOX_SECRET, CLOUD_RUN_SANDBOX_URL, CODEWIRE_API_KEY, CODEWIRE_API_URL
+ # computesdk:secrets=CODEWIRE_ORGANIZATION_ID, CODEWIRE_ORG_ID, CODEWIRE_SERVER_URL, CONCENTRATE_AI_GATEWAY_API_KEY
  # computesdk:secrets=CREATEOS_SANDBOX_API_KEY, CSB_API_KEY, DAYTONA_API_KEY, DIGITALOCEAN_ACCESS_TOKEN, E2B_API_KEY
- # computesdk:secrets=EC2_FIRECRAB_MICRO_NETWORK, EC2_FIRECRAB_SSH_KEY, EC2_FIRECRAB_SSH_TARGETS, EC2_FIRECRAB_TEMPLATE
- # computesdk:secrets=FIRECRAB_AMI_ID, FIRECRAB_KEY_NAME, FIRECRAB_REPO_TOKEN, FIRECRAB_SG_ID, FIRECRAB_SUBNET_ID
 -# computesdk:secrets=FREESTYLE_API_KEY, GCS_BUCKET, GCS_CLIENT_EMAIL, GCS_PRIVATE_KEY, GCS_PROJECT_ID, GEMINI_API_KEY
--# computesdk:secrets=GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY, HOPX_API_KEY
--# computesdk:secrets=HYPERBROWSER_API_KEY, ISORUN_API_KEY, KERNEL_API_KEY, KIMI_API_KEY, KOSA8_API_KEY, KUBI_API_KEY
--# computesdk:secrets=LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LLMAPI_API_KEY, LLM_GATEWAY_API_KEY, LUMICAGE_API_KEY
--# computesdk:secrets=MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_ACCESS_KEY_ID, MOSAIC_API_TOKEN
--# computesdk:secrets=MOSAIC_API_URL, MOSAIC_BUCKET, MOSAIC_SECRET_ACCESS_KEY, MSB_API_KEY, NEON_ACCESS_KEY_ID
--# computesdk:secrets=NEON_AI_GATEWAY_BASE_URL, NEON_AI_GATEWAY_TOKEN, NEON_BUCKET, NEON_ENDPOINT, NEON_SECRET_ACCESS_KEY
--# computesdk:secrets=NGROK_AI_GATEWAY_API_KEY, NORTHFLANK_PROJECT_ID, NORTHFLANK_TOKEN, NOTTE_API_KEY, NOVITA_API_KEY
--# computesdk:secrets=OFFSTAGE_API_KEY, OPENAI_API_KEY, OPENCOMPUTER_API_KEY, OPENCOMPUTER_API_URL, OPENROUTER_API_KEY
--# computesdk:secrets=ORBLE_API_KEY, OUTCRAWL_API_KEY, PETHOST_TOKEN, PROMIGENCE_API_KEY, PYDANTIC_AI_GATEWAY_API_KEY
--# computesdk:secrets=R2_ACCESS_KEY_ID, R2_ACCOUNT_ID, R2_BUCKET, R2_SECRET_ACCESS_KEY, R2_SNAPSHOT_ACCESS_KEY_ID
--# computesdk:secrets=R2_SNAPSHOT_BUCKET, R2_SNAPSHOT_SECRET_ACCESS_KEY, RAILWAY_API_TOKEN, RAILWAY_ENVIRONMENT_ID
--# computesdk:secrets=RAMP_ROUTER_API_KEY, RUNLOOP_API_KEY, S3_BUCKET, S3_SNAPSHOT_ACCESS_KEY_ID, S3_SNAPSHOT_BUCKET
--# computesdk:secrets=S3_SNAPSHOT_SECRET_ACCESS_KEY, SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY, SPRITES_TOKEN
--# computesdk:secrets=STEEL_API_KEY, STYNE_API_KEY, SUPERSERVE_API_KEY, TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY
--# computesdk:secrets=TENSORLAKE_FILESYSTEM, TENSORLAKE_ORGANIZATION_ID, TENSORLAKE_PROJECT_ID
--# computesdk:secrets=TIGRIS_SNAPSHOT_ACCESS_KEY, TIGRIS_SNAPSHOT_SECRET_KEY, TIGRIS_SNAPSHOT_STORAGE_BUCKET
--# computesdk:secrets=TIGRIS_STORAGE_ACCESS_KEY_ID, TIGRIS_STORAGE_BUCKET, TIGRIS_STORAGE_SECRET_ACCESS_KEY
--# computesdk:secrets=TILION_API_KEY, TILION_BASE_URL, UNO_API_KEY, UPSTASH_BOX_API_KEY, VERCEL_AI_GATEWAY_API_KEY
--# computesdk:secrets=VERCEL_PROJECT_ID, VERCEL_TEAM_ID, VERCEL_TOKEN
+-# computesdk:secrets=GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY
 +# computesdk:secrets=FLOO_API_KEY, FREESTYLE_API_KEY, GCS_BUCKET, GCS_CLIENT_EMAIL, GCS_PRIVATE_KEY, GCS_PROJECT_ID
 +# computesdk:secrets=GEMINI_API_KEY, GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY
-+# computesdk:secrets=HOPX_API_KEY, HYPERBROWSER_API_KEY, ISORUN_API_KEY, KERNEL_API_KEY, KIMI_API_KEY, KOSA8_API_KEY
-+# computesdk:secrets=KUBI_API_KEY, LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LLMAPI_API_KEY, LLM_GATEWAY_API_KEY
-+# computesdk:secrets=LUMICAGE_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_ACCESS_KEY_ID
-+# computesdk:secrets=MOSAIC_API_TOKEN, MOSAIC_API_URL, MOSAIC_BUCKET, MOSAIC_SECRET_ACCESS_KEY, MSB_API_KEY
-+# computesdk:secrets=NEON_ACCESS_KEY_ID, NEON_AI_GATEWAY_BASE_URL, NEON_AI_GATEWAY_TOKEN, NEON_BUCKET, NEON_ENDPOINT
-+# computesdk:secrets=NEON_SECRET_ACCESS_KEY, NGROK_AI_GATEWAY_API_KEY, NORTHFLANK_PROJECT_ID, NORTHFLANK_TOKEN
-+# computesdk:secrets=NOTTE_API_KEY, NOVITA_API_KEY, OFFSTAGE_API_KEY, OPENAI_API_KEY, OPENCOMPUTER_API_KEY
-+# computesdk:secrets=OPENCOMPUTER_API_URL, OPENROUTER_API_KEY, ORBLE_API_KEY, OUTCRAWL_API_KEY, PETHOST_TOKEN
-+# computesdk:secrets=PROMIGENCE_API_KEY, PYDANTIC_AI_GATEWAY_API_KEY, R2_ACCESS_KEY_ID, R2_ACCOUNT_ID, R2_BUCKET
-+# computesdk:secrets=R2_SECRET_ACCESS_KEY, R2_SNAPSHOT_ACCESS_KEY_ID, R2_SNAPSHOT_BUCKET, R2_SNAPSHOT_SECRET_ACCESS_KEY
-+# computesdk:secrets=RAILWAY_API_TOKEN, RAILWAY_ENVIRONMENT_ID, RAMP_ROUTER_API_KEY, RUNLOOP_API_KEY, S3_BUCKET
-+# computesdk:secrets=S3_SNAPSHOT_ACCESS_KEY_ID, S3_SNAPSHOT_BUCKET, S3_SNAPSHOT_SECRET_ACCESS_KEY, SAIL_API_KEY
-+# computesdk:secrets=SANDBOX0_TOKEN, SANDBOX_API_KEY, SPRITES_TOKEN, STEEL_API_KEY, STYNE_API_KEY, SUPERSERVE_API_KEY
-+# computesdk:secrets=TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, TENSORLAKE_FILESYSTEM
-+# computesdk:secrets=TENSORLAKE_ORGANIZATION_ID, TENSORLAKE_PROJECT_ID, TIGRIS_SNAPSHOT_ACCESS_KEY
-+# computesdk:secrets=TIGRIS_SNAPSHOT_SECRET_KEY, TIGRIS_SNAPSHOT_STORAGE_BUCKET, TIGRIS_STORAGE_ACCESS_KEY_ID
-+# computesdk:secrets=TIGRIS_STORAGE_BUCKET, TIGRIS_STORAGE_SECRET_ACCESS_KEY, TILION_API_KEY, TILION_BASE_URL
-+# computesdk:secrets=UNO_API_KEY, UPSTASH_BOX_API_KEY, VERCEL_AI_GATEWAY_API_KEY, VERCEL_PROJECT_ID, VERCEL_TEAM_ID
-+# computesdk:secrets=VERCEL_TOKEN
- 
- on:
-   schedule:
-diff --git a/.github/workflows/sandbox-capabilities.yml b/.github/workflows/sandbox-capabilities.yml
-index 0965397d..8c523381 100644
---- a/.github/workflows/sandbox-capabilities.yml
-+++ b/.github/workflows/sandbox-capabilities.yml
-@@ -7,7 +7,7 @@ name: Sandbox Capabilities Matrix
- # computesdk:secrets=BEAM_WORKSPACE_ID, BENCHMARKS_PLATFORM_API_KEY, BL_API_KEY, BL_WORKSPACE, BUDDY_PROJECT
- # computesdk:secrets=BUDDY_TOKEN, BUDDY_WORKSPACE, CLOUDFLARE_SANDBOX_URL, CLOUD_RUN_SANDBOX_SECRET
- # computesdk:secrets=CLOUD_RUN_SANDBOX_URL, CREATEOS_SANDBOX_API_KEY, CSB_API_KEY, DAYTONA_API_KEY, E2B_API_KEY
--# computesdk:secrets=GMN_API_HOST, GMN_TOKEN, HOPX_API_KEY, ISORUN_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID
-+# computesdk:secrets=FLOO_API_KEY, GMN_API_HOST, GMN_TOKEN, HOPX_API_KEY, ISORUN_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID
- # computesdk:secrets=MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY, NORTHFLANK_PROJECT_ID
- # computesdk:secrets=NORTHFLANK_TOKEN, RUNLOOP_API_KEY, RUN_CLOUD_API_KEY, SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY
- # computesdk:secrets=SUPERSERVE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UPSTASH_BOX_API_KEY, VERCEL_PROJECT_ID
-@@ -77,6 +77,7 @@ jobs:
-             createos
-             daytona
-             e2b
-+            floo
-             # ec2-firecrab  # pending @computesdk/ec2-firecrab publish + host/vault
-             sfcompute
-             # hopx  # parked — not benchmarked yet
-@@ -192,6 +193,7 @@ jobs:
-             createos) PROVIDER_KEYS='CREATEOS_SANDBOX_API_KEY' ;;
-             daytona) PROVIDER_KEYS='DAYTONA_API_KEY' ;;
-             e2b) PROVIDER_KEYS='E2B_API_KEY' ;;
-+            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
-             sfcompute) PROVIDER_KEYS='GMN_API_HOST|GMN_TOKEN' ;;
-             hopx) PROVIDER_KEYS='HOPX_API_KEY' ;;
-             # instabox) PROVIDER_KEYS='INSTABOX_API_KEY' ;;
+ # computesdk:secrets=HYPERBROWSER_API_KEY, ISORUN_API_KEY, KERNEL_API_KEY, KIMI_API_KEY, KOSA8_API_KEY, KUBI_API_KEY
+ # computesdk:secrets=LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LLMAPI_API_KEY, LLM_GATEWAY_API_KEY, LUMICAGE_API_KEY
+ # computesdk:secrets=MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_ACCESS_KEY_ID, MOSAIC_API_TOKEN
 diff --git a/.github/workflows/sandbox-dax-benchmarks.yml b/.github/workflows/sandbox-dax-benchmarks.yml
-index f3561074..673df818 100644
+index 177400b1..ab49a5fc 100644
 --- a/.github/workflows/sandbox-dax-benchmarks.yml
 +++ b/.github/workflows/sandbox-dax-benchmarks.yml
 @@ -8,15 +8,16 @@ name: Sandbox Dax Benchmark
@@ -267,8 +200,8 @@ index f3561074..673df818 100644
  # computesdk:secrets=BUDDY_PROJECT, BUDDY_TOKEN, BUDDY_WORKSPACE, CLOUDFLARE_SANDBOX_URL, CLOUD_RUN_SANDBOX_SECRET
  # computesdk:secrets=CLOUD_RUN_SANDBOX_URL, CODEWIRE_API_KEY, CREATEOS_SANDBOX_API_KEY, CSB_API_KEY, DAYTONA_API_KEY
 -# computesdk:secrets=DECLAW_API_KEY, DIGITALOCEAN_ACCESS_TOKEN, E2B_API_KEY, FREESTYLE_API_KEY, GMN_API_HOST, GMN_TOKEN
--# computesdk:secrets=GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY, HOPX_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY
--# computesdk:secrets=KUBI_API_KEY, LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LUMICAGE_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID
+-# computesdk:secrets=GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY
+-# computesdk:secrets=LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LUMICAGE_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID
 -# computesdk:secrets=MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY, NORTHFLANK_PROJECT_ID
 -# computesdk:secrets=NORTHFLANK_TOKEN, NOVITA_API_KEY, OFFSTAGE_API_KEY, OPENCOMPUTER_API_KEY, OPENCOMPUTER_API_URL
 -# computesdk:secrets=ORBLE_API_KEY, PETHOST_TOKEN, PROMIGENCE_API_KEY, RAILWAY_API_TOKEN, RAILWAY_ENVIRONMENT_ID
@@ -276,9 +209,9 @@ index f3561074..673df818 100644
 -# computesdk:secrets=STYNE_API_KEY, SUPERSERVE_API_KEY, TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UNO_API_KEY
 -# computesdk:secrets=UPSTASH_BOX_API_KEY, VERCEL_PROJECT_ID, VERCEL_TEAM_ID, VERCEL_TOKEN
 +# computesdk:secrets=DECLAW_API_KEY, DIGITALOCEAN_ACCESS_TOKEN, E2B_API_KEY, FLOO_API_KEY, FREESTYLE_API_KEY
-+# computesdk:secrets=GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY, HOPX_API_KEY
-+# computesdk:secrets=ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LUMICAGE_API_KEY
-+# computesdk:secrets=MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY
++# computesdk:secrets=GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY, ISORUN_API_KEY
++# computesdk:secrets=KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LUMICAGE_API_KEY, MIOSA_API_KEY
++# computesdk:secrets=MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY
 +# computesdk:secrets=NORTHFLANK_PROJECT_ID, NORTHFLANK_TOKEN, NOVITA_API_KEY, OFFSTAGE_API_KEY, OPENCOMPUTER_API_KEY
 +# computesdk:secrets=OPENCOMPUTER_API_URL, ORBLE_API_KEY, PETHOST_TOKEN, PROMIGENCE_API_KEY, RAILWAY_API_TOKEN
 +# computesdk:secrets=RAILWAY_ENVIRONMENT_ID, RUNLOOP_API_KEY, RUN_CLOUD_API_KEY, SAIL_API_KEY, SANDBOX0_TOKEN
@@ -288,7 +221,7 @@ index f3561074..673df818 100644
  
  on:
    push:
-@@ -144,6 +145,7 @@ jobs:
+@@ -142,6 +143,7 @@ jobs:
              codewire
              digitalocean
              lumicage
@@ -296,7 +229,7 @@ index f3561074..673df818 100644
              tangle
              superserve
              luxor
-@@ -379,6 +381,12 @@ jobs:
+@@ -377,6 +379,12 @@ jobs:
              . benchmarks/scripts/load-vault-secrets.sh '^(LUMICAGE_API_KEY)'
            fi
  
@@ -310,35 +243,35 @@ index f3561074..673df818 100644
            # shared allowlist above.
            if [ "${{ matrix.provider }}" = "tangle" ]; then
 diff --git a/.github/workflows/sandbox-tti-benchmarks.yml b/.github/workflows/sandbox-tti-benchmarks.yml
-index 01d4b425..b7a03d39 100644
+index bba1ab0e..d15558c3 100644
 --- a/.github/workflows/sandbox-tti-benchmarks.yml
 +++ b/.github/workflows/sandbox-tti-benchmarks.yml
-@@ -12,15 +12,15 @@ name: Sandbox TTI Benchmark
- # computesdk:secrets=DIGITALOCEAN_ACCESS_TOKEN, E2B_API_KEY, EC2_FIRECRAB_MICRO_NETWORK, EC2_FIRECRAB_SSH_KEY
- # computesdk:secrets=EC2_FIRECRAB_SSH_TARGETS, EC2_FIRECRAB_TEMPLATE, FIRECRAB_AMI_ID, FIRECRAB_INSTANCE_TYPE
- # computesdk:secrets=FIRECRAB_KEY_NAME, FIRECRAB_REPO_TOKEN, FIRECRAB_SG_ID, FIRECRAB_SSH_USER, FIRECRAB_SUBNET_ID
--# computesdk:secrets=FREESTYLE_API_KEY, GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY
--# computesdk:secrets=HOPX_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY, LITHOSBOX_API_KEY
+@@ -8,15 +8,15 @@ name: Sandbox TTI Benchmark
+ # computesdk:secrets=BOAT_API_KEY, BOXLITE_API_KEY, BRIQ_API_KEY, BUDDY_PROJECT, BUDDY_TOKEN, BUDDY_WORKSPACE
+ # computesdk:secrets=CLOUDFLARE_SANDBOX_URL, CLOUD_RUN_SANDBOX_SECRET, CLOUD_RUN_SANDBOX_URL, CODEWIRE_API_KEY
+ # computesdk:secrets=CREATEOS_SANDBOX_API_KEY, CSB_API_KEY, DAYTONA_API_KEY, DECLAW_API_KEY, DIGITALOCEAN_ACCESS_TOKEN
+-# computesdk:secrets=E2B_API_KEY, FREESTYLE_API_KEY, GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY
+-# computesdk:secrets=HEAVEN_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY, LITHOSBOX_API_KEY
 -# computesdk:secrets=LUMICAGE_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN
 -# computesdk:secrets=MOSAIC_API_URL, MSB_API_KEY, NORTHFLANK_PROJECT_ID, NORTHFLANK_TOKEN, NOVITA_API_KEY
 -# computesdk:secrets=OFFSTAGE_API_KEY, OPENCOMPUTER_API_KEY, OPENCOMPUTER_API_URL, ORBLE_API_KEY, PETHOST_TOKEN
 -# computesdk:secrets=PROMIGENCE_API_KEY, RAILWAY_API_TOKEN, RAILWAY_ENVIRONMENT_ID, RUNLOOP_API_KEY, RUN_CLOUD_API_KEY
 -# computesdk:secrets=SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY, SPRITES_TOKEN, STYNE_API_KEY, SUPERSERVE_API_KEY
--# computesdk:secrets=TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UPSTASH_BOX_API_KEY, VERCEL_PROJECT_ID
--# computesdk:secrets=VERCEL_TEAM_ID, VERCEL_TOKEN
-+# computesdk:secrets=FLOO_API_KEY, FREESTYLE_API_KEY, GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY
-+# computesdk:secrets=HEAVEN_API_KEY, HOPX_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY
+-# computesdk:secrets=TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UNO_API_KEY, UPSTASH_BOX_API_KEY
+-# computesdk:secrets=VERCEL_PROJECT_ID, VERCEL_TEAM_ID, VERCEL_TOKEN
++# computesdk:secrets=E2B_API_KEY, FLOO_API_KEY, FREESTYLE_API_KEY, GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY
++# computesdk:secrets=GROUNDBOX_API_KEY, HEAVEN_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY
 +# computesdk:secrets=LITHOSBOX_API_KEY, LUMICAGE_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET
 +# computesdk:secrets=MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY, NORTHFLANK_PROJECT_ID, NORTHFLANK_TOKEN
 +# computesdk:secrets=NOVITA_API_KEY, OFFSTAGE_API_KEY, OPENCOMPUTER_API_KEY, OPENCOMPUTER_API_URL, ORBLE_API_KEY
 +# computesdk:secrets=PETHOST_TOKEN, PROMIGENCE_API_KEY, RAILWAY_API_TOKEN, RAILWAY_ENVIRONMENT_ID, RUNLOOP_API_KEY
 +# computesdk:secrets=RUN_CLOUD_API_KEY, SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY, SPRITES_TOKEN, STYNE_API_KEY
-+# computesdk:secrets=SUPERSERVE_API_KEY, TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UPSTASH_BOX_API_KEY
-+# computesdk:secrets=VERCEL_PROJECT_ID, VERCEL_TEAM_ID, VERCEL_TOKEN
++# computesdk:secrets=SUPERSERVE_API_KEY, TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UNO_API_KEY
++# computesdk:secrets=UPSTASH_BOX_API_KEY, VERCEL_PROJECT_ID, VERCEL_TEAM_ID, VERCEL_TOKEN
  
  on:
    push:
-@@ -156,6 +156,7 @@ jobs:
+@@ -145,6 +145,7 @@ jobs:
              codewire
              digitalocean
              lumicage
@@ -346,7 +279,7 @@ index 01d4b425..b7a03d39 100644
              tangle
              superserve
              luxor
-@@ -393,6 +394,12 @@ jobs:
+@@ -333,6 +334,12 @@ jobs:
              . benchmarks/scripts/load-vault-secrets.sh '^(LUMICAGE_API_KEY)'
            fi
  
@@ -360,10 +293,10 @@ index 01d4b425..b7a03d39 100644
            # shared allowlist above.
            if [ "${{ matrix.provider }}" = "tangle" ]; then
 diff --git a/benchmarks/.env.example b/benchmarks/.env.example
-index 7428e309..06319230 100644
+index 1babe4fd..8f08ef6a 100644
 --- a/benchmarks/.env.example
 +++ b/benchmarks/.env.example
-@@ -239,6 +239,9 @@ DIGITALOCEAN_ACCESS_TOKEN=your_digitalocean_access_token
+@@ -242,6 +242,9 @@ DIGITALOCEAN_ACCESS_TOKEN=your_digitalocean_access_token
  ######### LUMICAGE ########
  LUMICAGE_API_KEY=your_lumicage_api_key
  
@@ -374,7 +307,7 @@ index 7428e309..06319230 100644
  TANGLE_API_KEY=your_tangle_api_key
  
 diff --git a/benchmarks/sandbox/dax.bench.ts b/benchmarks/sandbox/dax.bench.ts
-index 9b43ce67..514107d2 100644
+index 4418d560..929776c5 100644
 --- a/benchmarks/sandbox/dax.bench.ts
 +++ b/benchmarks/sandbox/dax.bench.ts
 @@ -254,6 +254,7 @@ const DAX_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
@@ -386,10 +319,10 @@ index 9b43ce67..514107d2 100644
  
  // Provider-factory overrides for settings the SDK reads only from provider
 diff --git a/benchmarks/sandbox/providers.ts b/benchmarks/sandbox/providers.ts
-index e08080a7..3e119f73 100644
+index 92c42bca..7e8648ff 100644
 --- a/benchmarks/sandbox/providers.ts
 +++ b/benchmarks/sandbox/providers.ts
-@@ -52,6 +52,7 @@ import { amber } from '@computesdk/amber';
+@@ -49,6 +49,7 @@ import { amber } from '@computesdk/amber';
  import { codewire } from '@computesdk/codewire';
  import { digitalocean } from '@computesdk/digitalocean';
  import { lumicage } from '@computesdk/lumicage';
@@ -397,7 +330,7 @@ index e08080a7..3e119f73 100644
  import { tangle } from '@computesdk/tangle';
  import { superserve } from '@computesdk/superserve';
  import { tenki } from '@computesdk/tenki';
-@@ -457,6 +458,11 @@ export const providers: ProviderConfig[] = [
+@@ -407,6 +408,11 @@ export const providers: ProviderConfig[] = [
      requiredEnvVars: ['LUMICAGE_API_KEY'],
      createCompute: () => lumicage({ apiKey: process.env.LUMICAGE_API_KEY! }),
    },
@@ -410,10 +343,10 @@ index e08080a7..3e119f73 100644
      name: 'tangle',
      requiredEnvVars: ['TANGLE_API_KEY'],
 diff --git a/benchmarks/scripts/provider-vars.json b/benchmarks/scripts/provider-vars.json
-index 442988d7..452e4d2e 100644
+index 7398d6b8..cbe9bdc3 100644
 --- a/benchmarks/scripts/provider-vars.json
 +++ b/benchmarks/scripts/provider-vars.json
-@@ -172,6 +172,9 @@
+@@ -157,6 +157,9 @@
      "lumicage": [
        "LUMICAGE_API_KEY"
      ],
@@ -424,10 +357,10 @@ index 442988d7..452e4d2e 100644
        "TANGLE_API_KEY"
      ],
 diff --git a/benchmarks/stealth/composite/providers.ts b/benchmarks/stealth/composite/providers.ts
-index 73f85398..670fa93b 100644
+index 9116f7cd..d8eb80e5 100644
 --- a/benchmarks/stealth/composite/providers.ts
 +++ b/benchmarks/stealth/composite/providers.ts
-@@ -64,6 +64,7 @@ const SANDBOX_PROVIDERS = [
+@@ -63,6 +63,7 @@ const SANDBOX_PROVIDERS = [
    'codewire',
    'digitalocean',
    'lumicage',
@@ -436,7 +369,7 @@ index 73f85398..670fa93b 100644
    'superserve',
    'luxor',
 diff --git a/benchmarks/stealth/sandbox/oci-tti.ts b/benchmarks/stealth/sandbox/oci-tti.ts
-index 79cc0b6d..d6766daa 100644
+index 0f0ccb0f..a11abd8c 100644
 --- a/benchmarks/stealth/sandbox/oci-tti.ts
 +++ b/benchmarks/stealth/sandbox/oci-tti.ts
 @@ -139,6 +139,8 @@ export const OCI_PARTICIPANTS: Record<string, OciParticipantSpec> = {
@@ -449,10 +382,10 @@ index 79cc0b6d..d6766daa 100644
    modal: {
      mechanism: 'image',
 diff --git a/benchmarks/stealth/sandbox/providers.ts b/benchmarks/stealth/sandbox/providers.ts
-index a36057ea..064f9521 100644
+index e6921f3f..d8bd77a6 100644
 --- a/benchmarks/stealth/sandbox/providers.ts
 +++ b/benchmarks/stealth/sandbox/providers.ts
-@@ -52,6 +52,7 @@ import { amber } from '@computesdk/amber';
+@@ -49,6 +49,7 @@ import { amber } from '@computesdk/amber';
  import { codewire } from '@computesdk/codewire';
  import { digitalocean } from '@computesdk/digitalocean';
  import { lumicage } from '@computesdk/lumicage';
@@ -460,7 +393,7 @@ index a36057ea..064f9521 100644
  import { tangle } from '@computesdk/tangle';
  import { superserve } from '@computesdk/superserve';
  import { tenki } from '@computesdk/tenki';
-@@ -453,6 +454,11 @@ export const providers: ProviderConfig[] = [
+@@ -434,6 +435,11 @@ export const providers: ProviderConfig[] = [
      requiredEnvVars: ['LUMICAGE_API_KEY'],
      createCompute: () => lumicage({ apiKey: process.env.LUMICAGE_API_KEY! }),
    },
@@ -473,7 +406,7 @@ index a36057ea..064f9521 100644
      name: 'tangle',
      requiredEnvVars: ['TANGLE_API_KEY'],
 diff --git a/benchmarks/stealth/sandbox/resource-options.ts b/benchmarks/stealth/sandbox/resource-options.ts
-index 5b84e07e..0bc5f7fa 100644
+index 705bfce2..dce93009 100644
 --- a/benchmarks/stealth/sandbox/resource-options.ts
 +++ b/benchmarks/stealth/sandbox/resource-options.ts
 @@ -25,6 +25,7 @@ export const LARGE_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
@@ -484,7 +417,7 @@ index 5b84e07e..0bc5f7fa 100644
    luxor:        { cpuCores: 8, memoryMb: 16384, diskSizeGb: 20 }, // default disk cannot hold the OpenCode install
    tensorlake:   { cpus: 8, memoryMb: 16000 },               // per-sandbox RAM cap is 16000 MB
    isorun:       { vcpus: 8, memMiB: 16384 },
-@@ -137,6 +138,9 @@ export function getCiSandboxOptions(
+@@ -136,6 +137,9 @@ export function getCiSandboxOptions(
      options.templateId = SUPERSERVE_CI_TEMPLATE_ID;
      options.autoDeleteSeconds = 0;
    }
@@ -507,10 +440,10 @@ index c6ced36f..e76d4aa7 100644
  }
  
 diff --git a/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts b/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
-index b4dadbcd..9d837318 100644
+index 5dff15b6..1fa17aad 100644
 --- a/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
 +++ b/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
-@@ -47,6 +47,7 @@ import { amber } from '@computesdk/amber';
+@@ -48,6 +48,7 @@ import { amber } from '@computesdk/amber';
  import { codewire } from '@computesdk/codewire';
  import { digitalocean } from '@computesdk/digitalocean';
  import { lumicage } from '@computesdk/lumicage';
@@ -518,7 +451,7 @@ index b4dadbcd..9d837318 100644
  import { tangle } from '@computesdk/tangle';
  import { superserve } from '@computesdk/superserve';
  import { tenki } from '@computesdk/tenki';
-@@ -391,6 +392,11 @@ export const providers: ProviderConfig[] = [
+@@ -369,6 +370,11 @@ export const providers: ProviderConfig[] = [
      requiredEnvVars: ['LUMICAGE_API_KEY'],
      createCompute: () => lumicage({ apiKey: process.env.LUMICAGE_API_KEY! }),
    },
@@ -544,7 +477,7 @@ index e5835ff1..4ccaad52 100644
    offstage: 24 * 3_600_000,
  };
 diff --git a/benchmarks/stealth/sandbox/sizes.ts b/benchmarks/stealth/sandbox/sizes.ts
-index ea65a570..fb718d83 100644
+index 00f7c382..ccf47020 100644
 --- a/benchmarks/stealth/sandbox/sizes.ts
 +++ b/benchmarks/stealth/sandbox/sizes.ts
 @@ -50,6 +50,14 @@ const allTiers = (
@@ -575,22 +508,22 @@ index e6a1045b..bd8f2bba 100644
    { provider: 'beam', storageClass: 'object' },
    { provider: 'blaxel', storageClass: 'unknown' },
 diff --git a/package.json b/package.json
-index 43641f28..db01ead0 100644
+index 2410e2ca..aa6c0769 100644
 --- a/package.json
 +++ b/package.json
-@@ -223,6 +223,7 @@
-     "@computesdk/digitalocean": "^1.0.2",
-     "@computesdk/e2b": "^1.7.80",
-     "@computesdk/ec2-firecrab": "^1.0.14",
-+    "@computesdk/floo": "^0.1.0",
-     "@computesdk/freestyle": "^0.2.29",
-     "@computesdk/gcp": "^0.1.21",
-     "@computesdk/givemeanode": "^1.2.25",
+@@ -224,6 +224,7 @@
+     "@computesdk/daytona": "^1.7.85",
+     "@computesdk/digitalocean": "^1.0.6",
+     "@computesdk/e2b": "^1.7.97",
++    "@computesdk/floo": "^1.0.0",
+     "@computesdk/freestyle": "^0.2.44",
+     "@computesdk/gcp": "^0.1.34",
+     "@computesdk/givemeanode": "^1.2.38",
 diff --git a/pricing.json b/pricing.json
-index 5c1d2005..abbe1c96 100644
+index 90a8dfe9..77518e9e 100644
 --- a/pricing.json
 +++ b/pricing.json
-@@ -738,6 +738,92 @@
+@@ -684,6 +684,92 @@
        "free_credits": 5,
        "isolation": "sandbox_or_vm",
        "notes": "Prepaid balance, no plan fee. Rates published at https://www.agent37.com/pricing."
