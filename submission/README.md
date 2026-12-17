@@ -1,6 +1,6 @@
 # floo on ComputeSDK: submission kit
 
-Drafted 2026-12-15. Nothing here has been sent. Patrick sends it, after the Product Hunt launch, once scores are good.
+Drafted 2026-12-15. **Sent 2026-12-17:** the package PR is https://github.com/computesdk/computesdk/pull/1501 (from pdonohoe02/computesdk, branch add-floo-provider). The benchmarks patch is held until `@computesdk/floo` is published (their install needs it) or ComputeSDK wires it themselves.
 
 ## What ComputeSDK asks for
 
@@ -10,8 +10,8 @@ So there are two drafts:
 
 | File | Goes to | Base |
 |---|---|---|
-| `computesdk-0001-add-floo-provider.patch` | PR to `computesdk/computesdk`: new `packages/floo` + changeset | `9fc5f84` (main, 2026-12-17) |
-| `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `d5c5301` (master, 2026-12-16) |
+| `computesdk-0001-add-floo-provider.patch` | PR to `computesdk/computesdk`: new `packages/floo` + changeset | `9fc5f84` (main, 2026-12-17); sent as #1501 |
+| `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `f9543c5` (master, 2026-12-17) |
 
 ComputeSDK says they do the benchmarks wiring themselves, so the second patch is a head start for them, not a requirement.
 
