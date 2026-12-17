@@ -92,9 +92,23 @@ jobs:
           name: computesdk-floo-pkg
           path: pkg
 
+  warm:
+    # One warm pool host for a run with a burst bench (floo-ci/warm-pool.sh); never fails the run.
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Warm a pool host
+        env:
+          FLOO_STAFF_KEY: ${{ secrets.FLOO_STAFF_KEY }}
+        run: floo-ci/warm-pool.sh "${{ github.event.inputs.benches || 'all' }}" 40
+
   bench:
     name: ${{ matrix.name }}
-    needs: prepare
+    needs: [prepare, warm]
+    # warm never blocks the benches; prepare must have packed the package.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.job_minutes || 130 }}
     strategy:
