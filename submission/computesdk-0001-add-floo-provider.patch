@@ -1,4 +1,4 @@
-From 91388497c4b0f3b03f66d2e8d579722886fcaab0 Mon Sep 17 00:00:00 2001
+From 06a889208cc07bf087f78741ea51b9810ff03aa5 Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Tue, 15 Dec 2026 14:25:35 -0500
 Subject: [PATCH] feat(floo): add floo provider
@@ -16,11 +16,11 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  packages/floo/src/__tests__/create.test.ts |  72 ++++
  packages/floo/src/__tests__/index.test.ts  |  12 +
  packages/floo/src/__tests__/sizes.test.ts  |  14 +
- packages/floo/src/index.ts                 | 403 +++++++++++++++++++++
+ packages/floo/src/index.ts                 | 422 +++++++++++++++++++++
  packages/floo/tsconfig.json                |  11 +
  packages/floo/tsup.config.ts               |  10 +
  packages/floo/vitest.config.ts             |  23 ++
- 10 files changed, 703 insertions(+)
+ 10 files changed, 722 insertions(+)
  create mode 100644 .changeset/add-floo-provider.md
  create mode 100644 packages/floo/README.md
  create mode 100644 packages/floo/package.json
@@ -34,7 +34,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 diff --git a/.changeset/add-floo-provider.md b/.changeset/add-floo-provider.md
 new file mode 100644
-index 0000000..71351ec
+index 00000000..71351ec7
 --- /dev/null
 +++ b/.changeset/add-floo-provider.md
 @@ -0,0 +1,5 @@
@@ -45,7 +45,7 @@ index 0000000..71351ec
 +Add the floo provider: Firecracker micro-VM sandboxes on floo-sandbox, with persistent processes, pause/resume, memory snapshots, volumes and tunnel URLs.
 diff --git a/packages/floo/README.md b/packages/floo/README.md
 new file mode 100644
-index 0000000..ac3e876
+index 00000000..ac3e8760
 --- /dev/null
 +++ b/packages/floo/README.md
 @@ -0,0 +1,85 @@
@@ -136,7 +136,7 @@ index 0000000..ac3e876
 +The live suite runs only when `FLOO_API_KEY` is set.
 diff --git a/packages/floo/package.json b/packages/floo/package.json
 new file mode 100644
-index 0000000..1ca3a48
+index 00000000..1ca3a48a
 --- /dev/null
 +++ b/packages/floo/package.json
 @@ -0,0 +1,68 @@
@@ -210,7 +210,7 @@ index 0000000..1ca3a48
 +}
 diff --git a/packages/floo/src/__tests__/create.test.ts b/packages/floo/src/__tests__/create.test.ts
 new file mode 100644
-index 0000000..b3cf07f
+index 00000000..b3cf07f6
 --- /dev/null
 +++ b/packages/floo/src/__tests__/create.test.ts
 @@ -0,0 +1,72 @@
@@ -288,7 +288,7 @@ index 0000000..b3cf07f
 +});
 diff --git a/packages/floo/src/__tests__/index.test.ts b/packages/floo/src/__tests__/index.test.ts
 new file mode 100644
-index 0000000..cbdb7f3
+index 00000000..cbdb7f38
 --- /dev/null
 +++ b/packages/floo/src/__tests__/index.test.ts
 @@ -0,0 +1,12 @@
@@ -306,7 +306,7 @@ index 0000000..cbdb7f3
 +});
 diff --git a/packages/floo/src/__tests__/sizes.test.ts b/packages/floo/src/__tests__/sizes.test.ts
 new file mode 100644
-index 0000000..4f08f3b
+index 00000000..4f08f3b6
 --- /dev/null
 +++ b/packages/floo/src/__tests__/sizes.test.ts
 @@ -0,0 +1,14 @@
@@ -326,10 +326,10 @@ index 0000000..4f08f3b
 +});
 diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
 new file mode 100644
-index 0000000..080e89d
+index 00000000..c0645242
 --- /dev/null
 +++ b/packages/floo/src/index.ts
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,422 @@
 +/**
 + * floo provider for ComputeSDK, on floo's Node client (npm `floo-sandbox`).
 + *
@@ -371,6 +371,23 @@ index 0000000..080e89d
 +/** Prebuilt on floo hosts, so a default create pulls nothing. */
 +export const DEFAULT_IMAGE = 'node:22';
 +const DEFAULT_TIMEOUT_MS = 15 * 60_000;
++
++/**
++ * Longest a floo sandbox can live: floo refuses a create `timeout` above 86400 s ("timeout must
++ * be a positive number of seconds, 86400 at most"). A persistent sandbox (the default here) is
++ * given that day by floo-sandbox whatever `timeout` says; one made with `persistent: false`, or
++ * from a preset, ends at its `timeout` (15 minutes when none is given). There is no API to move
++ * a running sandbox's deadline, so none is declared extendable.
++ */
++export const FLOO_MAX_LIFETIME_MS = 86_400_000;
++export const flooLifetime = { maxMs: FLOO_MAX_LIFETIME_MS } as const;
++
++/**
++ * One foreground command: floo-sandbox sends an exec `timeout` only when the caller passes one
++ * (`Sandbox.exec`: `params.timeoutMs ? ... : null`), and with none the command runs until it
++ * ends. A command still ends with its sandbox, whose lifetime is declared above.
++ */
++export const flooCommandLimit = { unbounded: true } as const;
 +
 +/** floo app names are unique across floo, not per org, so the default name carries a short
 + *  digest of the org (or of the key, when no org is given). */
@@ -542,6 +559,8 @@ index 0000000..080e89d
 +  },
 +  methods: {
 +    instances: {
++      lifetime: flooLifetime,
++      commandLimit: flooCommandLimit,
 +      create: async (config: any, options: any = {}) => {
 +        const client: FlooClient = config._getClient();
 +        const { timeout, envs, name, templateId, snapshotId, image: imageTag, volumes, preset } = options;
@@ -735,7 +754,7 @@ index 0000000..080e89d
 +}
 diff --git a/packages/floo/tsconfig.json b/packages/floo/tsconfig.json
 new file mode 100644
-index 0000000..bb63d2f
+index 00000000..bb63d2fc
 --- /dev/null
 +++ b/packages/floo/tsconfig.json
 @@ -0,0 +1,11 @@
@@ -752,7 +771,7 @@ index 0000000..bb63d2f
 +}
 diff --git a/packages/floo/tsup.config.ts b/packages/floo/tsup.config.ts
 new file mode 100644
-index 0000000..2c91d81
+index 00000000..2c91d81f
 --- /dev/null
 +++ b/packages/floo/tsup.config.ts
 @@ -0,0 +1,10 @@
@@ -768,7 +787,7 @@ index 0000000..2c91d81
 +})
 diff --git a/packages/floo/vitest.config.ts b/packages/floo/vitest.config.ts
 new file mode 100644
-index 0000000..24127bc
+index 00000000..24127bc1
 --- /dev/null
 +++ b/packages/floo/vitest.config.ts
 @@ -0,0 +1,23 @@

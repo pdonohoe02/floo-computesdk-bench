@@ -10,7 +10,7 @@ So there are two drafts:
 
 | File | Goes to | Base |
 |---|---|---|
-| `computesdk-0001-add-floo-provider.patch` | PR to `computesdk/computesdk`: new `packages/floo` + changeset | `96b37b4` (main, 2026-12-15) |
+| `computesdk-0001-add-floo-provider.patch` | PR to `computesdk/computesdk`: new `packages/floo` + changeset | `9fc5f84` (main, 2026-12-17) |
 | `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `d5c5301` (master, 2026-12-16) |
 
 ComputeSDK says they do the benchmarks wiring themselves, so the second patch is a head start for them, not a requirement.
