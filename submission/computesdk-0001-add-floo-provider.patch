@@ -1,4 +1,4 @@
-From 06a889208cc07bf087f78741ea51b9810ff03aa5 Mon Sep 17 00:00:00 2001
+From db8605084691f44fb80e3fe7220bae760d23796d Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Tue, 15 Dec 2026 14:25:35 -0500
 Subject: [PATCH] feat(floo): add floo provider
@@ -136,7 +136,7 @@ index 00000000..ac3e8760
 +The live suite runs only when `FLOO_API_KEY` is set.
 diff --git a/packages/floo/package.json b/packages/floo/package.json
 new file mode 100644
-index 00000000..1ca3a48a
+index 00000000..e0802bcb
 --- /dev/null
 +++ b/packages/floo/package.json
 @@ -0,0 +1,68 @@
@@ -173,7 +173,7 @@ index 00000000..1ca3a48a
 +    "lint": "eslint"
 +  },
 +  "dependencies": {
-+    "floo-sandbox": "^0.6.1",
++    "floo-sandbox": "^0.7.0",
 +    "@computesdk/provider": "workspace:*",
 +    "computesdk": "workspace:*"
 +  },
