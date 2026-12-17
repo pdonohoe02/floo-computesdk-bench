@@ -1,7 +1,7 @@
 From b55299dd6d06090aedb9b3726da8bec3324c7fcd Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Wed, 16 Dec 2026 22:42:35 -0500
-Subject: [PATCH] Add floo provider
+Subject: [PATCH 1/2] Add floo provider
 
 ---
  .changeset/add-floo-provider.md            |   5 +
@@ -1092,6 +1092,102 @@ index 00000000..d0219e47
 +```
 +
 +Use the `computesdk` skill for the common direct SDK workflow.
+-- 
+2.53.0
+
+
+From 88e96d06f3c11b1c0b10a8d215c2afd568934350 Mon Sep 17 00:00:00 2001
+From: Patrick Donohoe <patrick@getfloo.com>
+Date: Wed, 16 Dec 2026 23:06:50 -0500
+Subject: [PATCH 2/2] floo: support list
+
+---
+ docs/providers/floo.md                     |  2 +-
+ packages/floo/README.md                    |  2 +-
+ packages/floo/src/__tests__/create.test.ts | 13 +++++++++++--
+ packages/floo/src/index.ts                 | 10 ++++++++--
+ 4 files changed, 21 insertions(+), 6 deletions(-)
+
+diff --git a/docs/providers/floo.md b/docs/providers/floo.md
+index 12a407e3..76c695a3 100644
+--- a/docs/providers/floo.md
++++ b/docs/providers/floo.md
+@@ -100,4 +100,4 @@ Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl
+ - **Volumes** mount at create through ComputeSDK's unified `volumes` option.
+ - **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
+ - **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
+-- `list()` is not supported.
++- **Listing:** `list()` returns the provider's own sandboxes, those of its floo app that have not finished, newest first.
+diff --git a/packages/floo/README.md b/packages/floo/README.md
+index 86d45b91..ebb07c4d 100644
+--- a/packages/floo/README.md
++++ b/packages/floo/README.md
+@@ -75,7 +75,7 @@ Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl
+ - **Volumes** mount at create through ComputeSDK's unified `volumes` option.
+ - **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
+ - **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
+-- `list()` is not supported.
++- **Listing:** `list()` returns the provider's own sandboxes, those of its floo app that have not finished, newest first.
+ 
+ ## Testing
+ 
+diff --git a/packages/floo/src/__tests__/create.test.ts b/packages/floo/src/__tests__/create.test.ts
+index b3cf07f6..ae7b6a13 100644
+--- a/packages/floo/src/__tests__/create.test.ts
++++ b/packages/floo/src/__tests__/create.test.ts
+@@ -1,7 +1,8 @@
+ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+ 
+ // Spies on floo-sandbox's client, to check what the provider passes to create without a real sandbox.
+-const { mockCreate, mockFromName, mockFromRegistry } = vi.hoisted(() => ({
++const { mockCreate, mockFromName, mockFromRegistry, mockList } = vi.hoisted(() => ({
++  mockList: vi.fn(),
+   mockCreate: vi.fn(),
+   mockFromName: vi.fn(),
+   mockFromRegistry: vi.fn(),
+@@ -16,7 +17,10 @@ vi.mock('floo-sandbox', () => {
+       fromRegistry: (...args: unknown[]) => { mockFromRegistry(...args); return { tag: args[0] }; },
+       fromId: (id: string) => ({ imageId: id }),
+     };
+-    sandboxes = { create: async (...args: unknown[]) => { mockCreate(...args); return { sandboxId: 'sb_1' }; } };
++    sandboxes = {
++      create: async (...args: unknown[]) => { mockCreate(...args); return { sandboxId: 'sb_1' }; },
++      list: async function* (...args: unknown[]) { mockList(...args); yield { sandboxId: 'sb_2' }; yield { sandboxId: 'sb_1' }; },
++    };
+   }
+   return { FlooClient, NotFoundError, SandboxFilesystemNotFoundError };
+ });
+@@ -69,4 +73,9 @@ describe('create', () => {
+     expect(b).toMatch(/^computesdk-[0-9a-f]{8}$/);
+     expect(a).not.toBe(b);
+   });
++  it("lists the sandboxes of the provider's own app, newest first", async () => {
++    const listed = await floo({ apiKey: 'k', appName: 'a6' }).sandbox.list();
++    expect(mockList).toHaveBeenCalledWith({ appId: 'app_1' });
++    expect(listed.map((s: any) => s.sandboxId)).toEqual(['sb_2', 'sb_1']);
++  });
+ });
+diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
+index 3064d5e2..f88955db 100644
+--- a/packages/floo/src/index.ts
++++ b/packages/floo/src/index.ts
+@@ -295,8 +295,14 @@ const _floo = defineProvider<any, any>({
+           throw error;
+         }
+       },
+-      list: async () => {
+-        throw new Error('floo provider does not list sandboxes through ComputeSDK');
++      // The provider's own sandboxes: those of its floo app that have not finished, newest first.
++      list: async (config: any) => {
++        const app = await config._getApp();
++        const found = [];
++        for await (const sandbox of config._getClient().sandboxes.list({ appId: app.appId })) {
++          found.push({ instance: sandbox, instanceId: sandbox.sandboxId });
++        }
++        return found;
+       },
+       destroy: async (config: any, sandboxId: string) => {
+         try {
 -- 
 2.53.0
 
