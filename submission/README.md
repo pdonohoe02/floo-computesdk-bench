@@ -59,7 +59,17 @@ Public claims to confirm before sending:
 
 Both patches are authored `Patrick Donohoe <patrick@getfloo.com>` (Patrick's choice, 2026-12-15). Commit as that identity when sending (`git am` keeps it; set `user.email` to patrick@getfloo.com on the sending machine so the committer matches). The commit messages name no internal projects or people.
 
-## The ComputeSDK account (create later, not yet)
+## The ComputeSDK account (created 2026-12-17)
+
+Created on prod with Patrick's go:
+- **Org:** `ComputeSDK bench` (slug `computesdk-bench`, id `01c61c15-ee63-40e9-82f7-cb9d0f14560d`). It was made with `POST /v1/admin/orgs` and is `plan: enterprise`, `is_internal: true`, `is_trial: false`. It has no Stripe contract, and patrick@getfloo.com is its only member (admin).
+- **Key:** `computesdk-daily` (id `8f8a37ae-3225-4dcd-999d-16f985d51080`, write scope, ends `…9Rus`). The value is on Patrick's Air at `~/floo-computesdk-bench-key-prod.txt` (mode 600). floo has no service-account keys, so it belongs to Patrick's user and acts only in this org. Revoke it with `DELETE /v1/auth/api-keys/<id>`, or through `/v1/admin/users/<email>/revoke-keys`.
+- **Checked:** create, exec, list and destroy with the key alone. The package's live suite passed 35/35 on prod, and no sandboxes were left behind.
+- **Capacity:** Enterprise allows 1000 vCPUs at once. floo has no per-org override yet, so burst-1k at the default size uses all of it.
+- **Hand-over:** Patrick sends the key to ComputeSDK privately, never in a PR or issue.
+
+### Original plan
+
 
 Patrick wants a separate comped Enterprise org with its own non-personal key for ComputeSDK's daily runs.
 
