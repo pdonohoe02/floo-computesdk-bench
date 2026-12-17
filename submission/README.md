@@ -25,7 +25,7 @@ ComputeSDK says they do the benchmarks wiring themselves, so the second patch is
 
 ## What was checked
 
-- The package depends on `floo-sandbox ^0.7.0` (wire 3, what prod speaks since 2026-12-16).
+- The package depends on `floo-sandbox ^0.7.0` (wire 3, which prod speaks).
 - Node: the SDK needs >= 22.19 and is ESM-only. ComputeSDK's CI uses Node 22 (current 22.x) and the benchmarks use Node 24. The package's CJS build loads it through `require(esm)`; both builds were loaded on Node 24.
 - `packages/floo`: typecheck, tsup build (CJS + ESM + d.ts) and the unit tests pass inside their monorepo.
 - **Live, on floo dev (2026-12-15): all 29 tests pass**, including ComputeSDK's 20-test conformance suite (create, exec, background, env, cwd, info, tunnel URL, filesystem, quoting, snapshot restore into a new instance). The run left no sandboxes behind. It has not run against prod, and no benchmark has run on the ported package yet: before sending, run the suite once on prod with the ComputeSDK key, and have one floo suite run use this package on current upstream, since runs 1-3 used the fork's adapter on an older base.
