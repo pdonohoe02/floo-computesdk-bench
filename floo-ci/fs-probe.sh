@@ -1,26 +1,27 @@
-# Runs inside a floo sandbox: where a default sandbox's filesystem time goes (round 2).
+# Runs inside a floo sandbox: where a default sandbox's filesystem time goes (round 3).
 now() { date +%s%N; }
 t() { local s=$(now); eval "$2" >/dev/null 2>&1; local e=$(now); echo "T $1 $(( (e-s)/1000000 )) ms"; }
-st() { awk '/^cpu /{printf "STAT iowait=%s steal=%s ", $6, $9}' /proc/stat; awk '/^(nr_dirty|nr_writeback) /{printf "%s=%s ", $1, $2}' /proc/vmstat; echo; }
+mi() { awk '/^(MemFree|MemAvailable|Cached|Dirty|Writeback):/{printf "%s=%dM ", $1, $2/1024}' /proc/meminfo; }
+sampled() {  # name cmd: run cmd, printing meminfo every 200 ms
+  ( while :; do echo "  S $(( ($(now)-$1)/1000000 ))ms $(mi)"; sleep 0.2; done ) & local p=$!
+  t "$2" "$3"; kill $p; wait $p 2>/dev/null
+}
+id; echo "$(mi)"
+mount -t debugfs none /sys/kernel/debug 2>/dev/null; ls /sys/kernel/debug/bdi 2>/dev/null | head
+bdi() { for b in /sys/kernel/debug/bdi/*/stats; do echo "$b: $(grep -E 'BdiWriteBandwidth|DirtyThresh|BackgroundThresh|BdiDirtyThresh' $b | tr -s ' ' | tr '\n' ' ')"; done 2>/dev/null; }
+bdi
 cd "$HOME"; mkdir -p probe && cd probe
-echo "== bench sequence x3 (256 MiB + sync, read, 100 x 64 KiB + sync)"
-for r in 1 2 3; do
-  t "bench$r-seq" "head -c 268435456 /dev/zero > seq.bin && sync"
-  t "bench$r-read" "cat seq.bin"
-  t "bench$r-small" "mkdir -p small$r && cd small$r && for i in \$(seq 100); do head -c 65536 /dev/zero > f\$i && sync || exit 1; done"
-  st; rm -rf seq.bin small$r; sync
-done
-echo "== size sweep (write + sync), 2 s apart"
-for mb in 32 64 96 128 192 256 384; do
-  sleep 2; t "size-$mb" "head -c $((mb<<20)) /dev/zero > s.bin && sync"; st; rm -f s.bin; sync
-done
-echo "== direct IO (guest page cache bypassed)"
-t "direct-256" "dd if=/dev/zero of=d.bin bs=1M count=256 oflag=direct"; st; rm -f d.bin; sync
-t "direct-256-again" "dd if=/dev/zero of=d.bin bs=1M count=256 oflag=direct"; st; rm -f d.bin; sync
-echo "== same 256 MiB rewritten in place 4x (no new blocks)"
-head -c 268435456 /dev/zero > r.bin; sync
-for i in 1 2 3 4; do t "rewrite-$i" "dd if=/dev/zero of=r.bin bs=1M count=256 conv=notrunc && sync"; st; done
-echo "== idle 20 s, then again"; sleep 20
-t "after-idle-seq" "head -c 268435456 /dev/zero > seq.bin && sync"; st
-t "after-idle-small" "mkdir -p s9 && cd s9 && for i in \$(seq 100); do head -c 65536 /dev/zero > f\$i && sync; done"; st
-cat /proc/pressure/io /proc/pressure/memory 2>/dev/null
+echo "== default dirty settings: 256 MiB new file + sync, x3"
+for r in 1 2 3; do sampled $(now) "new256-$r" "head -c 268435456 /dev/zero > seq.bin && sync"; rm -f seq.bin; sync; done
+bdi
+echo "== write without sync (where does the time go)"
+t "new256-nosync" "head -c 268435456 /dev/zero > seq.bin"; echo "$(mi)"; t "then-sync" "sync"; rm -f seq.bin; sync
+echo "== vm.dirty_ratio=60 background=30"
+sysctl -w vm.dirty_ratio=60 vm.dirty_background_ratio=30 2>&1
+for r in 1 2 3; do sampled $(now) "hi-dirty-new256-$r" "head -c 268435456 /dev/zero > seq.bin && sync"; rm -f seq.bin; sync; done
+t "hi-dirty-small" "mkdir -p sm && cd sm && for i in \$(seq 100); do head -c 65536 /dev/zero > f\$i && sync || exit 1; done"
+bdi
+echo "== vm.dirty_ratio=20 background=10, drop caches first"
+sysctl -w vm.dirty_ratio=20 vm.dirty_background_ratio=10 >/dev/null
+sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null; echo "$(mi)"
+sampled $(now) "dropped-new256" "head -c 268435456 /dev/zero > seq.bin && sync"; rm -f seq.bin; sync

@@ -6,7 +6,6 @@ const script = readFileSync(new URL('./fs-probe.sh', import.meta.url), 'utf8');
 const variants: [string, any, any][] = [
   ['default persistent A', {}, {}],
   ['default persistent B', {}, {}],
-  ['default persistent C', {}, {}],
 ];
 for (const [name, cfg, opts] of variants) {
   const compute = floo({ apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID, ...cfg });
