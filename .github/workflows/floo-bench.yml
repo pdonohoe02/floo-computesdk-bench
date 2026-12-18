@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       benches:
-        description: 'Comma list of: tti-burst100, tti, oci-tti, fs-api'
+        description: 'Comma list of: tti-burst100, tti, oci-tti, fs-api, guest-probe'
         required: false
         default: 'tti-burst100,tti,oci-tti,fs-api'
       floo_persistent:
@@ -71,6 +71,7 @@ jobs:
           IFS=',' read -ra PICK <<< "${{ github.event.inputs.benches || 'tti-burst100,tti,oci-tti,fs-api' }}"
           for b in "${PICK[@]}"; do
             case "$(echo "$b" | xargs)" in
+              guest-probe) node floo-ci/guest-probe.mjs 6 10 2>&1 | tee floo-ci-out/logs/guest-probe.log ;;
               tti-burst100) run tti-burst100 benchmarks/sandbox/tti.bench.ts --iterations 100 --concurrency 100 ;;
               tti) run tti benchmarks/sandbox/tti.bench.ts ;;
               oci-tti) run oci-tti benchmarks/stealth/sandbox/oci-tti.bench.ts ;;
