@@ -1,11 +1,11 @@
-From dc05e207a1b71d023cd7bebf010626dad3bf6b1c Mon Sep 17 00:00:00 2001
+From 19d9c035f27e1188c3814a691229c4b94cb98983 Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Tue, 15 Dec 2026 14:25:36 -0500
 Subject: [PATCH] feat(sandbox): add floo provider
 
 Registers @computesdk/floo in the sandbox, stealth and reliability
 provider lists and the workflow matrices, with floo's sizes, DAX and
-large-shape options, the docker preset for the CI-capabilities bench,
+large-shape options, the docker preset for the CI- and OS-capabilities benches,
 pause-resume on a persistent sandbox, a 24 h soak lifetime, volumes
 mounted at create, and a pricing.json entry from floo's published rates.
 
@@ -28,6 +28,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  benchmarks/scripts/provider-vars.json         |  3 +
  benchmarks/stealth/composite/providers.ts     |  1 +
  benchmarks/stealth/sandbox/oci-tti.ts         |  2 +
+ .../stealth/sandbox/os-capabilities.bench.ts  | 14 ++-
  benchmarks/stealth/sandbox/providers.ts       |  6 ++
  .../stealth/sandbox/resource-options.ts       |  4 +
  .../sandbox/sandbox-pause-resume.bench.ts     |  1 +
@@ -37,7 +38,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../stealth/sandbox/volumes-adapters.ts       |  1 +
  package.json                                  |  1 +
  pricing.json                                  | 86 +++++++++++++++++++
- 26 files changed, 179 insertions(+), 21 deletions(-)
+ 27 files changed, 190 insertions(+), 24 deletions(-)
 
 diff --git a/.computesdk/workflows/stealth-oci-tti.yml b/.computesdk/workflows/stealth-oci-tti.yml
 index 07d15acf..5ec6e374 100644
@@ -381,6 +382,31 @@ index 0f0ccb0f..a11abd8c 100644
    // modal resolves templateId → images.fromRegistry (built + cached server-side).
    modal: {
      mechanism: 'image',
+diff --git a/benchmarks/stealth/sandbox/os-capabilities.bench.ts b/benchmarks/stealth/sandbox/os-capabilities.bench.ts
+index 308e7d29..9af16791 100644
+--- a/benchmarks/stealth/sandbox/os-capabilities.bench.ts
++++ b/benchmarks/stealth/sandbox/os-capabilities.bench.ts
+@@ -135,9 +135,17 @@ const rootCompute: Record<string, () => unknown> = {
+   amber: () => amberCompute({ user: 'root' }),
+ };
+ 
+-const participants: ProviderConfig[] = providers.map((p) =>
+-  rootCompute[p.name] ? { ...p, createCompute: rootCompute[p.name] } : p,
+-);
++// floo starts Docker only in a sandbox made from its docker preset, as in the
++// CI-capabilities bench (LithosBox likewise runs its Docker microVM image here).
++const PROVIDER_OPTIONS: Record<string, Record<string, unknown>> = {
++  floo: { preset: 'docker' },
++};
++
++const participants: ProviderConfig[] = providers.map((p) => {
++  const withRoot = rootCompute[p.name] ? { ...p, createCompute: rootCompute[p.name] } : p;
++  const extra = PROVIDER_OPTIONS[p.name];
++  return extra ? { ...withRoot, sandboxOptions: { ...(withRoot.sandboxOptions ?? {}), ...extra } } : withRoot;
++});
+ 
+ export const config = defineBenchmarkConfig({
+   benchmarkSlug: process.env.BENCHMARK_SLUG ?? 'os-capabilities',
 diff --git a/benchmarks/stealth/sandbox/providers.ts b/benchmarks/stealth/sandbox/providers.ts
 index e6921f3f..d8bd77a6 100644
 --- a/benchmarks/stealth/sandbox/providers.ts
@@ -617,5 +643,5 @@ index 90a8dfe9..77518e9e 100644
    ]
  }
 -- 
-2.53.0
+2.43.0
 
