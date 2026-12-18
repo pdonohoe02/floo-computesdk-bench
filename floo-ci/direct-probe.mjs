@@ -2,7 +2,7 @@
 // direct to the host or through the API. It changes no behaviour; it only counts and prints.
 //   - every TLS connect (the carrier's public door to a host) with its UTC time;
 //   - every carrier warning (a refused token or no direct path), with its UTC time and exact text;
-//   - API calls by name (fetch to <api>/v1/...), and a tally at exit.
+//   - API calls by name (fetch to <api>/v1/...), each with its status and time to headers, and a tally at exit.
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 const require = createRequire(import.meta.url);
 const tls = require('node:tls');
@@ -28,6 +28,9 @@ globalThis.fetch = function (input, init) {
   if (url.startsWith(api)) {
     const call = url.slice(api.length).replace(/\?.*$/, '');
     tally.api[call] = (tally.api[call] ?? 0) + 1;
+    const t0 = performance.now(), start = now();
+    const line = (status) => say(`api ${call} status=${status} ms=${(performance.now() - t0).toFixed(1)} start=${start}`);
+    return fetch0.call(this, input, init).then((r) => { line(r.status); return r; }, (e) => { line('error'); throw e; });
   }
   return fetch0.call(this, input, init);
 };
