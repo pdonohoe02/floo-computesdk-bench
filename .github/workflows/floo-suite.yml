@@ -25,6 +25,10 @@ on:
         description: "computesdk/computesdk ref to patch (default main)"
         required: false
         default: 'main'
+      floo_sandbox:
+        description: "floo-sandbox to run on: an npm range, or a tarball in vendor/ as file:<path from the checkout>"
+        required: false
+        default: '^0.7.0'
       benchmarks_ref:
         description: "computesdk/benchmarks ref to patch (pinned to the patch's base until it is rebased; a branch name or SHA)"
         required: false
@@ -171,7 +175,7 @@ jobs:
           tgz=$(ls "$GITHUB_WORKSPACE"/pkg/*.tgz)
           # The patch names @computesdk/floo from npm; until it is published, take the packed build.
           # floo-ci/sandboxes.mjs imports floo-sandbox directly, so it is a direct dependency here.
-          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("bench/package.json"));p.dependencies["@computesdk/floo"]="file:"+process.argv[1];p.dependencies["floo-sandbox"]="^0.7.0";fs.writeFileSync("bench/package.json",JSON.stringify(p,null,2)+"\n")' "$tgz"
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("bench/package.json"));p.dependencies["@computesdk/floo"]="file:"+process.argv[1];let sdk=process.argv[2];if(sdk.startsWith("file:"))sdk="file:"+require("path").resolve(sdk.slice(5));p.dependencies["floo-sandbox"]=sdk;p.pnpm={...(p.pnpm||{}),overrides:{...((p.pnpm||{}).overrides||{}),"floo-sandbox":sdk}};fs.writeFileSync("bench/package.json",JSON.stringify(p,null,2)+"\n")' "$tgz" "${{ github.event.inputs.floo_sandbox || '^0.7.0' }}"
           cd bench
           pnpm install --no-frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
