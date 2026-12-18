@@ -36,7 +36,7 @@ ComputeSDK says they do the benchmarks wiring themselves, so the second patch is
 The adapter logic is the one runs 1-3 scored with. What changed while porting:
 
 1. **`runCommand` throws on an API failure** instead of returning exit 127, which is ComputeSDK's contract since provider 2.1.42. A command that runs and fails still returns its exit code; a timeout is still 124.
-2. **Docker via a create option**, `preset: 'docker'`, not the `FLOO_PRESET` env var. The benchmarks patch sets it for the CI-capabilities workload and deadline boxes. It still goes through floo's REST API, because floo-sandbox 0.6.1 has no `preset`. A later SDK release could add it and drop the raw call.
+2. **Docker via a create option**, `preset: 'docker'`, not the `FLOO_PRESET` env var. The benchmarks patch sets it for the CI-capabilities workload and deadline boxes, and for the OS-capabilities probe (as LithosBox runs its Docker microVM image there). It still goes through floo's REST API, because floo-sandbox 0.6.1 has no `preset`. A later SDK release could add it and drop the raw call.
 3. **Pause-resume asks for `persistent: true`** on create (was `flooPersistent`).
 4. **Config replaces env knobs**: `persistent` (default true) replaces `FLOO_PERSISTENT`; `FLOO_API_KEY`, `FLOO_API_URL`, `FLOO_ORG_ID`, `FLOO_APP_NAME` are still read as defaults.
 5. **The floo client is made on first use**, since FlooClient refuses to start without a key and ComputeSDK builds providers before checking keys.
