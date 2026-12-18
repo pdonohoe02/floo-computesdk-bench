@@ -408,7 +408,7 @@ index 308e7d29..9af16791 100644
  export const config = defineBenchmarkConfig({
    benchmarkSlug: process.env.BENCHMARK_SLUG ?? 'os-capabilities',
 diff --git a/benchmarks/stealth/sandbox/providers.ts b/benchmarks/stealth/sandbox/providers.ts
-index e6921f3f..d8bd77a6 100644
+index e6921f3f..591a1286 100644
 --- a/benchmarks/stealth/sandbox/providers.ts
 +++ b/benchmarks/stealth/sandbox/providers.ts
 @@ -49,6 +49,7 @@ import { amber } from '@computesdk/amber';
@@ -419,7 +419,7 @@ index e6921f3f..d8bd77a6 100644
  import { tangle } from '@computesdk/tangle';
  import { superserve } from '@computesdk/superserve';
  import { tenki } from '@computesdk/tenki';
-@@ -434,6 +435,11 @@ export const providers: ProviderConfig[] = [
+@@ -434,6 +435,12 @@ export const providers: ProviderConfig[] = [
      requiredEnvVars: ['LUMICAGE_API_KEY'],
      createCompute: () => lumicage({ apiKey: process.env.LUMICAGE_API_KEY! }),
    },
@@ -427,6 +427,7 @@ index e6921f3f..d8bd77a6 100644
 +    name: 'floo',
 +    requiredEnvVars: ['FLOO_API_KEY'],
 +    createCompute: () => floo({ apiKey: process.env.FLOO_API_KEY! }),
++    sandboxOptions: { memoryMiB: 2048 }, // PROBE ONLY: not for submission
 +  },
    {
      name: 'tangle',
