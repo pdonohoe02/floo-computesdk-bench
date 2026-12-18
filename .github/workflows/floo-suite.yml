@@ -196,6 +196,13 @@ jobs:
           stats=$(node floo-ci/stats.mjs "$log" || echo '{}')
           npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" > "floo-ci-out/scores/${{ matrix.name }}.jsonl" || true
           echo "| ${{ matrix.name }} | $stats | $(tr '\n' ' ' < "floo-ci-out/scores/${{ matrix.name }}.jsonl") |" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Show the preflight's WARN and FAIL lines
+        if: always() && steps.pick.outputs.run == '1' && matrix.name == 'os-capabilities'
+        working-directory: bench
+        run: |
+          for f in $(find . -path '*os_capabilities/logs/*' -name '*.log' -not -path './node_modules/*' | sort); do
+            echo "== $f"; grep -a -E 'WARN|FAIL|INFO|info|== Summary' "$f" || true
+          done
       - name: Sweep this job's leftover sandboxes
         if: always() && steps.pick.outputs.run == '1'
         working-directory: bench
