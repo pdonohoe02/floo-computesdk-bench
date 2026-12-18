@@ -1,0 +1,131 @@
+{
+  "benches": {
+    "fs-api": {
+      "score": 70.67,
+      "p50": null,
+      "run": 50229414879,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T05:04:46Z"
+    },
+    "ci-capabilities": {
+      "score": 100,
+      "p50": null,
+      "run": 50229414879,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T05:04:46Z"
+    },
+    "rootfs": {
+      "score": 55.69,
+      "p50": 193,
+      "run": 50229414879,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T05:04:46Z"
+    },
+    "fs-io": {
+      "score": 64.66,
+      "p50": null,
+      "run": 50229414879,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T05:04:46Z"
+    },
+    "oci-tti": {
+      "score": 92.62,
+      "p50": 352,
+      "run": 50399329454,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T22:12:45Z"
+    },
+    "tti-burst100": {
+      "score": 49.67,
+      "p50": 5019,
+      "run": 50364241219,
+      "branch": "claude/project-thread-72uh5z",
+      "at": "2026-12-18T18:47:17Z"
+    },
+    "snapshot-fanout": {
+      "score": 93.55,
+      "p50": null,
+      "run": 50365097901,
+      "branch": "claude/project-thread-72uh5z",
+      "at": "2026-12-18T18:52:03Z"
+    },
+    "dax": {
+      "score": 63.7,
+      "p50": null,
+      "run": 50399329454,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T22:12:45Z"
+    },
+    "volumes": {
+      "score": 67.66,
+      "p50": 345,
+      "run": 50229414879,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T05:04:46Z"
+    },
+    "cpu-burst": {
+      "score": 64.06,
+      "p50": null,
+      "run": 50229414879,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T05:04:46Z"
+    },
+    "filesystem-snapshot": {
+      "score": 93.87,
+      "p50": null,
+      "run": 50365097901,
+      "branch": "claude/project-thread-72uh5z",
+      "at": "2026-12-18T18:52:03Z"
+    },
+    "cpu": {
+      "score": 43.55,
+      "p50": null,
+      "run": 50229414879,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T05:04:46Z"
+    },
+    "snapshot": {
+      "score": 95.4,
+      "p50": null,
+      "run": 50365097901,
+      "branch": "claude/project-thread-72uh5z",
+      "at": "2026-12-18T18:52:03Z"
+    },
+    "os-capabilities": {
+      "score": 97.62,
+      "p50": null,
+      "run": 50399329454,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T22:12:45Z"
+    },
+    "pause-resume": {
+      "score": 95.92,
+      "p50": null,
+      "run": 50365097901,
+      "branch": "claude/project-thread-72uh5z",
+      "at": "2026-12-18T18:52:03Z"
+    },
+    "burst-survival": {
+      "score": 97.5,
+      "p50": null,
+      "run": 50229414879,
+      "branch": "pkg-suite",
+      "at": "2026-12-18T05:04:46Z"
+    },
+    "fidelity": {
+      "score": 90.26,
+      "p50": null,
+      "run": 50365097901,
+      "branch": "claude/project-thread-72uh5z",
+      "at": "2026-12-18T18:52:03Z"
+    },
+    "soak": {
+      "score": 100,
+      "p50": null,
+      "run": 50115151374,
+      "branch": "pkg-suite",
+      "at": "2026-12-17T17:33:19Z"
+    }
+  },
+  "updated": "2026-12-18T22:50:43Z"
+}
