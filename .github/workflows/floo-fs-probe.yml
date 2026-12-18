@@ -26,6 +26,6 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
-      - run: npx tsx floo-ci/fs-probe.mts 2>&1 | tee probe.log
+      - run: mkdir -p plogs && npx tsx floo-ci/fs-probe.mts 2>&1 | tee plogs/probe.log
       - if: always()
-        run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt /tmp
+        run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt plogs
