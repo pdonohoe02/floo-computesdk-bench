@@ -1,6 +1,6 @@
 # floo on ComputeSDK: submission kit
 
-Drafted 2026-12-15. Nothing here has been sent. Patrick sends it, after the Product Hunt launch, once scores are good.
+Drafted 2026-12-15. **Sent 2026-12-17:** the package PR is https://github.com/computesdk/computesdk/pull/1501 (from pdonohoe02/computesdk, branch add-floo-provider). The benchmarks patch is held until `@computesdk/floo` is published (their install needs it) or ComputeSDK wires it themselves.
 
 ## What ComputeSDK asks for
 
@@ -10,8 +10,8 @@ So there are two drafts:
 
 | File | Goes to | Base |
 |---|---|---|
-| `computesdk-0001-add-floo-provider.patch` | PR to `computesdk/computesdk`: new `packages/floo` + changeset | `96b37b4` (main, 2026-12-15) |
-| `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `d5c5301` (master, 2026-12-16) |
+| `computesdk-0001-add-floo-provider.patch` | PR to `computesdk/computesdk`: new `packages/floo` + changeset | `9fc5f84` (main, 2026-12-17); sent as #1501 |
+| `benchmarks-0001-add-floo-provider.patch` | Optional PR to `computesdk/benchmarks`: registers `@computesdk/floo` everywhere lumicage (#807) is registered, plus a `pricing.json` entry | `f9543c5` (master, 2026-12-17) |
 
 ComputeSDK says they do the benchmarks wiring themselves, so the second patch is a head start for them, not a requirement.
 
@@ -25,7 +25,7 @@ ComputeSDK says they do the benchmarks wiring themselves, so the second patch is
 
 ## What was checked
 
-- `floo-sandbox@0.6.1` is `latest` on npm, and its tarball is byte-identical (sha1 `da8b9b97…`) to `vendor/floo-sandbox-0.6.1.tgz`, the build runs 1-3 used. No SDK change since that tag, so no new SDK release is needed.
+- The package depends on `floo-sandbox ^0.7.0` (wire 3, which prod speaks).
 - Node: the SDK needs >= 22.19 and is ESM-only. ComputeSDK's CI uses Node 22 (current 22.x) and the benchmarks use Node 24. The package's CJS build loads it through `require(esm)`; both builds were loaded on Node 24.
 - `packages/floo`: typecheck, tsup build (CJS + ESM + d.ts) and the unit tests pass inside their monorepo.
 - **Live, on floo dev (2026-12-15): all 29 tests pass**, including ComputeSDK's 20-test conformance suite (create, exec, background, env, cwd, info, tunnel URL, filesystem, quoting, snapshot restore into a new instance). The run left no sandboxes behind. It has not run against prod, and no benchmark has run on the ported package yet: before sending, run the suite once on prod with the ComputeSDK key, and have one floo suite run use this package on current upstream, since runs 1-3 used the fork's adapter on an older base.
@@ -36,7 +36,7 @@ ComputeSDK says they do the benchmarks wiring themselves, so the second patch is
 The adapter logic is the one runs 1-3 scored with. What changed while porting:
 
 1. **`runCommand` throws on an API failure** instead of returning exit 127, which is ComputeSDK's contract since provider 2.1.42. A command that runs and fails still returns its exit code; a timeout is still 124.
-2. **Docker via a create option**, `preset: 'docker'`, not the `FLOO_PRESET` env var. The benchmarks patch sets it for the CI-capabilities workload only. It still goes through floo's REST API, because floo-sandbox 0.6.1 has no `preset`. A later SDK release could add it and drop the raw call.
+2. **Docker via a create option**, `preset: 'docker'`, not the `FLOO_PRESET` env var. The benchmarks patch sets it for the CI-capabilities workload and deadline boxes. It still goes through floo's REST API, because floo-sandbox 0.6.1 has no `preset`. A later SDK release could add it and drop the raw call.
 3. **Pause-resume asks for `persistent: true`** on create (was `flooPersistent`).
 4. **Config replaces env knobs**: `persistent` (default true) replaces `FLOO_PERSISTENT`; `FLOO_API_KEY`, `FLOO_API_URL`, `FLOO_ORG_ID`, `FLOO_APP_NAME` are still read as defaults.
 5. **The floo client is made on first use**, since FlooClient refuses to start without a key and ComputeSDK builds providers before checking keys.
@@ -53,7 +53,7 @@ Public claims to confirm before sending:
 - The `pricing.json` entry cites https://getfloo.com/docs/guides/sandboxes#pricing (rates read from floo-docs main, not from the live page) and leaves storage and egress `unknown`, since the docs publish no sandbox storage or egress rate.
 - With no org given, the default app name is a digest of the API key (8 hex characters of its SHA-256).
 
-- floo-sandbox 0.6.1 gives a persistent sandbox a 24 h lifetime client-side, whatever `timeout` says (the server would honour it). The package README says so, and the benchmarks patch sends floo's CI-capabilities deadline box through the docker preset, which ends at its timeout (checked live on dev: alive to 82 s, gone by 112 s of a 90 s timeout). The real fix is an SDK release that keeps an explicit timeout on a persistent sandbox; it needs Patrick's tag approval.
+- floo-sandbox (0.6.1 and 0.7.0) gives a persistent sandbox a 24 h lifetime client-side, whatever `timeout` says (the server would honour it). The package README says so, and the benchmarks patch sends floo's CI-capabilities deadline box through the docker preset, which ends at its timeout (checked live on dev: alive to 82 s, gone by 112 s of a 90 s timeout). The real fix is an SDK release that keeps an explicit timeout on a persistent sandbox; it needs Patrick's tag approval.
 
 ## Identity
 

@@ -28,7 +28,7 @@ on:
       benchmarks_ref:
         description: "computesdk/benchmarks ref to patch (pinned to the patch's base until it is rebased; a branch name or SHA)"
         required: false
-        default: 'd5c5301ccda782397c6d99877057c7dcf7656dba'
+        default: 'f9543c52064ddebe839bfddee8c81c7c2d165fe9'
 
 concurrency:
   # A soak-only run holds a sandbox for hours, so it queues apart from the other benches.
@@ -73,8 +73,8 @@ jobs:
           (cd packages/floo && npx -y pnpm@9.15.0 pack --pack-destination "$GITHUB_WORKSPACE/pkg")
           csdk_sha=$(git -C /tmp/csdk rev-parse HEAD)
           # Exact branch match: a bare name also matches e.g. refs/heads/changeset-release/master.
-          bench_sha=$(git ls-remote https://github.com/computesdk/benchmarks.git | awk -v r="refs/heads/${{ github.event.inputs.benchmarks_ref || 'd5c5301ccda782397c6d99877057c7dcf7656dba' }}" '$2 == r { print $1 }')
-          [ -n "$bench_sha" ] || bench_sha="${{ github.event.inputs.benchmarks_ref || 'd5c5301ccda782397c6d99877057c7dcf7656dba' }}"
+          bench_sha=$(git ls-remote https://github.com/computesdk/benchmarks.git | awk -v r="refs/heads/${{ github.event.inputs.benchmarks_ref || 'f9543c52064ddebe839bfddee8c81c7c2d165fe9' }}" '$2 == r { print $1 }')
+          [ -n "$bench_sha" ] || bench_sha="${{ github.event.inputs.benchmarks_ref || 'f9543c52064ddebe839bfddee8c81c7c2d165fe9' }}"
           echo "benchmarks_sha=$bench_sha" >> "$GITHUB_OUTPUT"
           echo "Submission build: computesdk \`$csdk_sha\`, benchmarks \`$bench_sha\`, $(ls "$GITHUB_WORKSPACE/pkg")" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: ComputeSDK conformance suite, live on prod
@@ -171,7 +171,7 @@ jobs:
           tgz=$(ls "$GITHUB_WORKSPACE"/pkg/*.tgz)
           # The patch names @computesdk/floo from npm; until it is published, take the packed build.
           # floo-ci/sandboxes.mjs imports floo-sandbox directly, so it is a direct dependency here.
-          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("bench/package.json"));p.dependencies["@computesdk/floo"]="file:"+process.argv[1];p.dependencies["floo-sandbox"]="^0.6.1";fs.writeFileSync("bench/package.json",JSON.stringify(p,null,2)+"\n")' "$tgz"
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("bench/package.json"));p.dependencies["@computesdk/floo"]="file:"+process.argv[1];p.dependencies["floo-sandbox"]="^0.7.0";fs.writeFileSync("bench/package.json",JSON.stringify(p,null,2)+"\n")' "$tgz"
           cd bench
           pnpm install --no-frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
