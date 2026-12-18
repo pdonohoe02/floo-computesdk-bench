@@ -1,34 +1,26 @@
-# Runs inside a floo sandbox: where a default sandbox's filesystem time goes.
+# Runs inside a floo sandbox: where a default sandbox's filesystem time goes (round 2).
 now() { date +%s%N; }
 t() { local s=$(now); eval "$2" >/dev/null 2>&1; local e=$(now); echo "T $1 $(( (e-s)/1000000 )) ms"; }
-steal() { awk '/^cpu /{print "STAT user="$2" sys="$4" idle="$5" iowait="$6" steal="$9}' /proc/stat; }
-echo "== env"; nproc; free -m | head -2; uname -r; cat /proc/cmdline; echo
-df -h "$HOME" /tmp | cat; mount | grep -E " / | /tmp |$HOME" | cat
-for d in /sys/block/vd*; do echo "$d rot=$(cat $d/queue/rotational) maxkb=$(cat $d/queue/max_sectors_kb) nr=$(cat $d/queue/nr_requests) sched=$(cat $d/queue/scheduler) wc=$(cat $d/queue/write_cache 2>/dev/null)"; done
-sysctl vm.dirty_ratio vm.dirty_background_ratio vm.dirty_expire_centisecs vm.dirty_writeback_centisecs 2>/dev/null
-echo "thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled) clock=$(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
-grep -E "MHz|model name" /proc/cpuinfo | head -2; cat /sys/devices/system/cpu/vulnerabilities/* 2>/dev/null | sort | uniq -c | head
-command -v fsync || echo "no fsync binary"
+st() { awk '/^cpu /{printf "STAT iowait=%s steal=%s ", $6, $9}' /proc/stat; awk '/^(nr_dirty|nr_writeback) /{printf "%s=%s ", $1, $2}' /proc/vmstat; echo; }
 cd "$HOME"; mkdir -p probe && cd probe
-for round in 1 2; do
-  echo "== round $round"; steal
-  t mem256-first "node -e 'const b=Buffer.alloc(256<<20,1);const t=process.hrtime.bigint();b.fill(2);console.log(Number(process.hrtime.bigint()-t)/1e6)'"
-  node -e 'const t0=process.hrtime.bigint();const b=Buffer.allocUnsafeSlow(256<<20);b.fill(1);const t1=process.hrtime.bigint();b.fill(2);const t2=process.hrtime.bigint();console.log("MEM first-touch 256MiB",Number(t1-t0)/1e6,"ms, refill",Number(t2-t1)/1e6,"ms")'
-  t cpu-loop "node -e 'let x=0;for(let i=0;i<3e8;i++)x+=i;'"
-  steal
-  t seq-write-nosync "head -c 268435456 /dev/zero > seq.bin"
-  t seq-fsync "fsync seq.bin || sync"
-  t seq-read "cat seq.bin"
-  rm -f seq.bin; sync
-  t seq-write+fsync "head -c 268435456 /dev/zero > seq.bin && (fsync seq.bin || sync)"
-  rm -f seq.bin; sync
-  steal
-  t exec-200-true "for i in \$(seq 200); do /bin/true; done"
-  t exec-200-head "for i in \$(seq 200); do head -c 65536 /dev/zero > s\$i; done"
-  t small-100-fsync "for i in \$(seq 100); do head -c 65536 /dev/zero > f\$i && (fsync f\$i || sync); done"
-  rm -f f* s*
-  t fsync-100-only "head -c 65536 /dev/zero > one; for i in \$(seq 100); do fsync one; done"
-  t sync-100 "for i in \$(seq 100); do sync; done"
-  steal
+echo "== bench sequence x3 (256 MiB + sync, read, 100 x 64 KiB + sync)"
+for r in 1 2 3; do
+  t "bench$r-seq" "head -c 268435456 /dev/zero > seq.bin && sync"
+  t "bench$r-read" "cat seq.bin"
+  t "bench$r-small" "mkdir -p small$r && cd small$r && for i in \$(seq 100); do head -c 65536 /dev/zero > f\$i && sync || exit 1; done"
+  st; rm -rf seq.bin small$r; sync
 done
-echo "== vmstat"; grep -E "pgfault|pgmajfault|nr_dirty|nr_writeback|thp_fault" /proc/vmstat
+echo "== size sweep (write + sync), 2 s apart"
+for mb in 32 64 96 128 192 256 384; do
+  sleep 2; t "size-$mb" "head -c $((mb<<20)) /dev/zero > s.bin && sync"; st; rm -f s.bin; sync
+done
+echo "== direct IO (guest page cache bypassed)"
+t "direct-256" "dd if=/dev/zero of=d.bin bs=1M count=256 oflag=direct"; st; rm -f d.bin; sync
+t "direct-256-again" "dd if=/dev/zero of=d.bin bs=1M count=256 oflag=direct"; st; rm -f d.bin; sync
+echo "== same 256 MiB rewritten in place 4x (no new blocks)"
+head -c 268435456 /dev/zero > r.bin; sync
+for i in 1 2 3 4; do t "rewrite-$i" "dd if=/dev/zero of=r.bin bs=1M count=256 conv=notrunc && sync"; st; done
+echo "== idle 20 s, then again"; sleep 20
+t "after-idle-seq" "head -c 268435456 /dev/zero > seq.bin && sync"; st
+t "after-idle-small" "mkdir -p s9 && cd s9 && for i in \$(seq 100); do head -c 65536 /dev/zero > f\$i && sync; done"; st
+cat /proc/pressure/io /proc/pressure/memory 2>/dev/null
