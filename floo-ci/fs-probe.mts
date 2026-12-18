@@ -1,24 +1,22 @@
-// Creates default floo sandboxes the way the fs benches do and runs the fs-io workload cold,
-// and after the guest's memory was touched once, to price the first touch.
-import { readFileSync } from 'node:fs';
+// First touch of a fresh sandbox's memory: default (file-mapped) vs 4 vCPU (THP + uffd handler).
 import { floo } from '../benchmarks/src/floo.ts';
 
-const dir = new URL('../benchmarks/stealth/scripts/', import.meta.url);
-const workload = Buffer.from(readFileSync(new URL('fs-io-workload.js', dir))).toString('base64');
-const stdout = Buffer.from(readFileSync(new URL('fs-io-stdout.js', dir))).toString('base64');
-const pick = (s: string) => { const m = s.match(/"totalMs":([\d.]+)/); const l = s.match(/"likeQueriesMs":([\d.]+)/); return `totalMs=${m ? Math.round(+m[1]) : '?'} likeMs=${l ? Math.round(+l[1]) : '?'}`; };
-for (const mode of ['default', 'fsync', 'large']) {
-  for (const pre of [false, true, false, true]) {
-    const compute = floo({ apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID });
-    const sb: any = await compute.sandbox.create({});
-    try {
-      await sb.runCommand(`mkdir -p /tmp/bench && echo ${stdout} | base64 -d > /tmp/bench/stdout.js && echo ${workload} | base64 -d > /tmp/bench/fs-io-workload.js`);
-      if (pre) await sb.runCommand(`node -e 'Buffer.alloc(380<<20, 1)'`);
-      const t0 = performance.now();
-      const r = await sb.runCommand(`BENCH_SUITE=fs-io BENCH_MODE=${mode} node /tmp/bench/fs-io-workload.js`, { timeout: 600_000 });
-      console.log(`${mode} ${pre ? 'pretouched' : 'cold      '} ${sb.sandboxId} wall=${Math.round(performance.now() - t0)} ${pick(r.stdout ?? '')}`);
-    } finally {
-      await sb.destroy().catch((e: any) => console.log('destroy failed', e));
-    }
+const variants: [string, any][] = [
+  ['default', {}], ['4x4096', { cpu: 4, memoryMiB: 4096 }],
+  ['default', {}], ['4x4096', { cpu: 4, memoryMiB: 4096 }],
+  ['default', {}], ['4x4096', { cpu: 4, memoryMiB: 4096 }],
+];
+const timed = async (sb: any, cmd: string) => { const t0 = performance.now(); const r = await sb.runCommand(cmd); return `${Math.round(performance.now() - t0)}ms${r.exitCode ? ' exit=' + r.exitCode : ''}`; };
+for (const [name, opts] of variants) {
+  const compute = floo({ apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID });
+  const sb: any = await compute.sandbox.create(opts);
+  try {
+    const inner = `s=$(date +%s%N); node -e 'Buffer.alloc(350<<20, 1)'; echo $(( ($(date +%s%N)-s)/1000000 ))`;
+    const v1 = await timed(sb, 'node -v'); const v2 = await timed(sb, 'node -v');
+    const a1 = (await sb.runCommand(inner)).stdout.trim(); const a2 = (await sb.runCommand(inner)).stdout.trim();
+    const info = (await sb.runCommand(`echo $(nproc) vCPU $(free -m | awk '/Mem:/{print $2}') MiB`)).stdout.trim();
+    console.log(`RESULT ${name.padEnd(8)} ${sb.sandboxId} (${info}) node -v first=${v1} second=${v2} | alloc 350MiB in-guest first=${a1}ms second=${a2}ms`);
+  } finally {
+    await sb.destroy().catch((e: any) => console.log('destroy failed', e));
   }
 }
