@@ -67,3 +67,15 @@ try {
   };
   say(`parts: timing Host.call from ${dir}`);
 } catch (error) { say(`parts: not timed: ${error.message}`); }
+
+// Event-loop lag: once a second while it is over 20 ms, "[direct-probe] <iso> lag max=<ms>".
+{
+  let last = performance.now(), worst = 0, since = last;
+  const tick = setInterval(() => {
+    const t = performance.now();
+    worst = Math.max(worst, t - last - 10);
+    last = t;
+    if (t - since >= 250) { if (worst > 20) say(`lag max=${worst.toFixed(0)}`); worst = 0; since = t; }
+  }, 10);
+  tick.unref();
+}
