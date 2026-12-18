@@ -1,21 +1,29 @@
-// First touch of a fresh sandbox's memory: default (file-mapped) vs 4 vCPU (THP + uffd handler).
+// FS API: where a big file's time goes. tmpfs (/dev/shm) vs disk, cold vs touched memory.
+import { randomBytes } from 'node:crypto';
 import { floo } from '../benchmarks/src/floo.ts';
 
-const variants: [string, any][] = [
-  ['default', {}], ['4x4096', { cpu: 4, memoryMiB: 4096 }],
-  ['default', {}], ['4x4096', { cpu: 4, memoryMiB: 4096 }],
-  ['default', {}], ['4x4096', { cpu: 4, memoryMiB: 4096 }],
-];
-const timed = async (sb: any, cmd: string) => { const t0 = performance.now(); const r = await sb.runCommand(cmd); return `${Math.round(performance.now() - t0)}ms${r.exitCode ? ' exit=' + r.exitCode : ''}`; };
-for (const [name, opts] of variants) {
+const content = randomBytes(128 << 20).toString('base64'); // the bench's 128m file: ~171 MB of base64
+const small = randomBytes(16 << 20).toString('base64');
+const ms = async (f: () => Promise<any>) => { const t = performance.now(); await f(); return Math.round(performance.now() - t); };
+for (const round of [1, 2]) {
   const compute = floo({ apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID });
-  const sb: any = await compute.sandbox.create(opts);
+  const sb: any = await compute.sandbox.create({});
   try {
-    const inner = `s=$(date +%s%N); node -e 'Buffer.alloc(350<<20, 1)'; echo $(( ($(date +%s%N)-s)/1000000 ))`;
-    const v1 = await timed(sb, 'node -v'); const v2 = await timed(sb, 'node -v');
-    const a1 = (await sb.runCommand(inner)).stdout.trim(); const a2 = (await sb.runCommand(inner)).stdout.trim();
-    const info = (await sb.runCommand(`echo $(nproc) vCPU $(free -m | awk '/Mem:/{print $2}') MiB`)).stdout.trim();
-    console.log(`RESULT ${name.padEnd(8)} ${sb.sandboxId} (${info}) node -v first=${v1} second=${v2} | alloc 350MiB in-guest first=${a1}ms second=${a2}ms`);
+    const fs = sb.filesystem;
+    const home = (await sb.runCommand('pwd')).stdout.trim();
+    const out: string[] = [];
+    out.push(`cold disk write128=${await ms(() => fs.writeFile(`${home}/c.b64`, content))}`);
+    out.push(`read128=${await ms(() => fs.readFile(`${home}/c.b64`))}`);
+    await sb.runCommand(`rm -f ${home}/c.b64; sync; node -e 'Buffer.alloc(380<<20,1)'`);
+    for (const i of [1, 2]) {
+      out.push(`| shm write128=${await ms(() => fs.writeFile(`/dev/shm/a${i}.b64`, content))} read128=${await ms(() => fs.readFile(`/dev/shm/a${i}.b64`))}`);
+      await sb.runCommand(`rm -f /dev/shm/a${i}.b64`);
+      out.push(`disk write128=${await ms(() => fs.writeFile(`${home}/d${i}.b64`, content))} read128=${await ms(() => fs.readFile(`${home}/d${i}.b64`))}`);
+      await sb.runCommand(`rm -f ${home}/d${i}.b64; sync`);
+    }
+    out.push(`| write16=${await ms(() => fs.writeFile(`${home}/s.b64`, small))} read16=${await ms(() => fs.readFile(`${home}/s.b64`))}`);
+    out.push(`| in-guest cat 171MB from cache: ${(await sb.runCommand(`head -c 179000000 /dev/urandom > ${home}/g; s=$(date +%s%N); cat ${home}/g >/dev/null; echo $(( ($(date +%s%N)-s)/1000000 ))`)).stdout.trim()}ms`);
+    console.log(`RESULT round${round} ${sb.sandboxId}: ${out.join(' ')}`);
   } finally {
     await sb.destroy().catch((e: any) => console.log('destroy failed', e));
   }
