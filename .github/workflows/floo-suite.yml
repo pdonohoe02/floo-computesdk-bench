@@ -96,7 +96,7 @@ jobs:
         run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
       - name: Door handshakes, idle
         if: steps.pick.outputs.run == '1' && matrix.name == 'tti-burst100'
-        run: for n in 1 32 100; do node floo-ci/handshakes.mjs sandbox.getfloo.com $n; node floo-ci/handshakes.mjs api.getfloo.com $n; done
+        run: for n in 1 32 100 200; do for h in sandbox.getfloo.com sandbox.dev.getfloo.com api.getfloo.com; do node floo-ci/handshakes.mjs $h $n; done; done
       - name: Run ${{ matrix.name }}
         if: steps.pick.outputs.run == '1'
         run: |
