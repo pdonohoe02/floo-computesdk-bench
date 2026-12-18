@@ -73,6 +73,7 @@ jobs:
             case "$(echo "$b" | xargs)" in
               guest-probe) node floo-ci/guest-probe.mjs 6 10 2>&1 | tee floo-ci-out/logs/guest-probe.log ;;
               guest-probe-burst) node floo-ci/guest-probe.mjs 0 100 1 2>&1 | tee floo-ci-out/logs/guest-probe.log ;;
+              guest-probe-ra*) node floo-ci/guest-probe.mjs 0 100 1 "${b#guest-probe-ra}" 2>&1 | tee floo-ci-out/logs/guest-probe.log ;;
               tti-burst100) run tti-burst100 benchmarks/sandbox/tti.bench.ts --iterations 100 --concurrency 100 ;;
               tti) run tti benchmarks/sandbox/tti.bench.ts ;;
               oci-tti) run oci-tti benchmarks/stealth/sandbox/oci-tti.bench.ts ;;
