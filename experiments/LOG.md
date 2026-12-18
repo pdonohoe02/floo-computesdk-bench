@@ -21,7 +21,7 @@ rating points at a perfect score; at modest scores (60 and 65) the rating would 
 
 | # | Question | Pts at stake | How |
 |---|---|---|---|
-| Q1 | What does floo score on burst-1k? It has never completed in our CI. | up to 6.7 | `dispatch <pkg-suite branch> benches=burst-1k warm=0`: 1,000 sandboxes on prod, so Patrick's go first |
+| Q1 | What does floo score on burst-1k? It has never completed in our CI. | up to 6.7 | `dispatch <pkg-suite branch> benches=burst-1k warm=0`: 1,000 sandboxes on prod, so it needs a go-ahead first |
 | Q2 | What is `sandbox-tmp-filesystem-daily` and can floo run it? | up to 4.0 | not in the public benchmarks repo; ask ComputeSDK or find it in their platform |
 | Q3 | Burst TTI under official conditions on today's prod (d2f2708b4) | re-baseline | `dispatch claude/project-thread-72uh5z benches=tti-burst100 warm=0 --repeat 3` |
 | Q4 | Burst variance: same code scored 49.7–78.5 today. How much is host state (pool host up or not) vs prod releases? | decides how many repeats a call needs | 3 cold + 3 warm on one prod release, then `telemetry` on the slowest and fastest |

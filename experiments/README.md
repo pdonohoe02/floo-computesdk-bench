@@ -1,6 +1,6 @@
 # Experiments: how floo moves its ComputeSDK rating
 
-One loop, used by every thread that touches the rating: **question → run → readout → verdict → log**.
+One loop, used by every change that aims at the rating: **question → run → readout → verdict → log**.
 Nothing here changes prod. Runs use the existing suite on GitHub's free runners against prod, so they add
 no infra cost; the one cost is the warm pool host a run asks for unless it passes `warm=0`.
 
@@ -47,7 +47,7 @@ points high while burst-1k and tmp-filesystem have no floo score. Use the lab's 
 5. **Read prod's side for anything that moved.** `telemetry RUN` gives the windows; the boot phases, room-lock waits
    and per-host pressure say *why* a number moved. Put the one or two lines that explain it in the log.
 6. **Log it, win or lose.** Add a row to `LOG.md` with the runs, the Δ rating points and the verdict. Dead ends save
-   the next thread a day.
+   the next person a day.
 
 ## Turning telemetry into the next experiment
 
