@@ -1,0 +1,36 @@
+# Diagnostic: guest kernel/CPU costs and fs-io on /tmp vs /dev/shm in default floo sandboxes (floo-ci/guest-probe.*).
+name: floo guest probe
+on:
+  push:
+    branches: [claude/project-thread-x3vlbh]
+    paths: [floo-ci/guest-probe.*, .github/workflows/floo-guest-probe.yml]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: floo-guest-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+      FLOO_APP_NAME: computesdk-bench
+      FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+      FLOO_API_URL: https://api.getfloo.com
+      ROUNDS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+      - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - run: npx tsx floo-ci/guest-probe.mts 2>&1
+      - if: always()
+        run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt /tmp
