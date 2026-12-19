@@ -1,0 +1,34 @@
+# Stress test of agent computers (Lite worker + child VM) and the shared drive on prod.
+# Plan and knobs come from agent-stress/plan.env; each push to this branch runs it once.
+name: agent stress
+on:
+  push:
+    branches: [claude/project-thread-esud4g]
+    paths: [agent-stress/**, .github/workflows/agent-stress.yml]
+permissions:
+  contents: read
+concurrency:
+  group: agent-stress-${{ github.sha }}
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+      FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+      FLOO_API_URL: https://api.getfloo.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q "floo-sandbox==0.5.2"
+      - name: run
+        run: |
+          set -a; . agent-stress/plan.env; set +a
+          cd agent-stress && python -u outer.py "$PLAN" 2>&1 | tee run.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-stress-${{ github.run_id }}
+          path: agent-stress/results/

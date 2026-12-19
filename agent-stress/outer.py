@@ -1,0 +1,315 @@
+# Runs on the GitHub runner against prod. Starts Lite workers that run inner.py tests, and
+# tests the agent-worker primitive itself from outside. Prints RESULT lines and a summary.
+# Usage: python outer.py PLAN   (PLAN: comma list of "w:<inner test>[+<inner test>]" and "o:<outer test>")
+import json, os, sys, threading, time, traceback
+from pathlib import Path
+import floo_sandbox as floo
+
+SDK = os.environ.get("WORKER_SDK", "0.5.2")
+APPNAME = os.environ.get("STRESS_APP", "agent-stress")
+TAG = {"stress": "esud4g"}
+APP = floo.App.lookup(APPNAME, create_if_missing=True)
+INNER = (Path(__file__).parent / "inner.py").read_text()
+RESULTS = []
+LOCK = threading.Lock()
+_IMAGE = {}
+
+
+def emit(test, check, status, detail="", **metrics):
+    r = {"test": test, "check": check, "status": status, "detail": str(detail)[:1500], "metrics": metrics, "t": time.strftime("%H:%M:%S")}
+    with LOCK:
+        RESULTS.append(r)
+        print("RESULT " + json.dumps(r), flush=True)
+
+
+def worker_image():
+    if "i" not in _IMAGE:
+        _IMAGE["i"] = floo.Image.debian_slim().apt_install("git").pip_install(f"floo-sandbox=={SDK}")
+    return _IMAGE["i"]
+
+
+def run_worker(tests, timeout=3600, env=None):
+    name = "+".join(tests)
+    t = time.monotonic()
+    try:
+        w = floo.Sandbox.create("python3", "-c", INNER, *tests, app=APP, image=worker_image(), timeout=timeout,
+                                tags=TAG, env={"STRESS_APP": APPNAME, "PYTHONUNBUFFERED": "1", **(env or {})},
+                                experimental_options={"disk": "none"})
+    except Exception as e:  # noqa: BLE001
+        emit(name, "worker_create", "fail", f"{type(e).__name__}: {e}")
+        return
+    emit(name, "worker_create", "ok", w.object_id, secs=round(time.monotonic() - t, 2))
+    out_lines = []
+    def pump():
+        try:
+            for line in w.stdout:
+                out_lines.append(line)
+                if line.startswith("RESULT "):
+                    try:
+                        r = json.loads(line[7:])
+                        with LOCK:
+                            RESULTS.append(r)
+                        print(line.rstrip(), flush=True)
+                    except ValueError:
+                        print("BADLINE", line[:300], flush=True)
+                else:
+                    print(f"[{name}] {line.rstrip()[:400]}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            emit(name, "stdout_stream", "fail", f"{type(e).__name__}: {e}")
+    th = threading.Thread(target=pump, daemon=True); th.start()
+    try:
+        w.wait(raise_on_termination=False)
+    except Exception as e:  # noqa: BLE001
+        emit(name, "worker_wait", "fail", f"{type(e).__name__}: {e}")
+    th.join(60)
+    err = ""
+    try:
+        err = w.stderr.read()
+    except Exception as e:  # noqa: BLE001
+        err = f"(stderr read failed: {e})"
+    rc = w.returncode
+    ended = any('"check": "END"' in l for l in out_lines)
+    emit(name, "worker_exit", "ok" if rc == 0 and ended else "fail", f"rc={rc} stderr_tail={err[-1200:]}", secs=round(time.monotonic() - t, 1))
+
+
+# ---------------------------------------------------------------- outer tests: the primitive
+
+def o_worker_basics():
+    T = "worker_basics"
+    t = time.monotonic()
+    w = floo.Sandbox.create("sh", "-c", "echo out; echo err >&2; head -c 5000000 /dev/zero | tr '\\0' 'a'; echo; exit 7",
+                            app=APP, timeout=120, tags=TAG, experimental_options={"disk": "none"})
+    out = w.stdout.read(); err = w.stderr.read(); w.wait(raise_on_termination=False)
+    emit(T, "stdout_stderr_rc_5MB", "ok" if out.startswith("out\n") and len(out) >= 5_000_000 and err == "err\n" and w.returncode == 7 else "fail",
+         f"len(out)={len(out)} err={err!r} rc={w.returncode}", secs=round(time.monotonic() - t, 2))
+    # stdin round trip + standby wake latency
+    w = floo.Sandbox.create("python3", "-u", "-c", "import sys\nfor l in sys.stdin:\n print('echo:'+l.strip(), flush=True)",
+                            app=APP, timeout=600, tags=TAG, experimental_options={"disk": "none"})
+    try:
+        lat = []
+        it = iter(w.stdout)
+        for gap in [0, 0, 1, 5, 20, 60, 130]:
+            time.sleep(gap)
+            t = time.monotonic(); w.stdin.write(f"hi{gap}\n"); w.stdin.drain()
+            line = next(it)
+            lat.append((gap, round(time.monotonic() - t, 3), line.strip()))
+        bad = [x for x in lat if x[2] != f"echo:hi{x[0]}"]
+        emit(T, "stdin_echo_after_idle_gaps", "ok" if not bad else "fail", lat)
+        w.stdin.write_eof(); w.stdin.drain()
+        w.wait(raise_on_termination=False)
+        emit(T, "stdin_eof_ends_worker", "ok" if w.returncode == 0 else "fail", f"rc={w.returncode}")
+    finally:
+        w.terminate()
+    # exec into a diskless worker
+    w = floo.Sandbox.create("sleep", "300", app=APP, timeout=120, tags=TAG, experimental_options={"disk": "none"})
+    try:
+        t = time.monotonic()
+        p = w.exec("sh", "-c", "ls / | head; df -h / | tail -1; echo hi > /tmp/x && cat /tmp/x")
+        o = p.stdout.read(); e = p.stderr.read(); rc = p.wait()
+        emit(T, "exec_into_diskless_worker", "ok" if rc == 0 else "rough", (o + e)[-500:], secs=round(time.monotonic() - t, 2))
+        t = time.monotonic()
+        try:
+            w.filesystem.write_text("hello", "/tmp/fsapi.txt")
+            got = w.filesystem.read_text("/tmp/fsapi.txt")
+            emit(T, "filesystem_api_on_worker", "ok" if got == "hello" else "fail", got, secs=round(time.monotonic() - t, 2))
+        except Exception as e:  # noqa: BLE001
+            emit(T, "filesystem_api_on_worker", "rough", f"{type(e).__name__}: {e}", secs=round(time.monotonic() - t, 2))
+    finally:
+        w.terminate()
+    # timeout enforcement
+    t = time.monotonic()
+    w = floo.Sandbox.create("sleep", "600", app=APP, timeout=30, tags=TAG, experimental_options={"disk": "none"})
+    try:
+        w.wait()
+        emit(T, "worker_timeout_30s", "fail", "wait returned without timeout error", secs=round(time.monotonic() - t, 1))
+    except Exception as e:  # noqa: BLE001
+        s = time.monotonic() - t
+        emit(T, "worker_timeout_30s", "ok" if 25 < s < 60 else "rough", f"{type(e).__name__}: {e}", secs=round(s, 1))
+    # terminate wait returns
+    w = floo.Sandbox.create("sleep", "600", app=APP, timeout=120, tags=TAG, experimental_options={"disk": "none"})
+    t = time.monotonic(); rc = w.terminate(wait=True)
+    emit(T, "terminate_wait", "ok", f"rc={rc} poll={w.poll()}", secs=round(time.monotonic() - t, 2))
+
+
+def o_restart():
+    T = "restart_always"
+    w = floo.Sandbox.create("sh", "-c", "date +%s.%N; sleep 2; exit 3", app=APP, timeout=120, tags=TAG,
+                            experimental_options={"disk": "none", "restart": "always"})
+    try:
+        lines = []
+        def pump():
+            for l in w.stdout:
+                lines.append(l.strip())
+        th = threading.Thread(target=pump, daemon=True); th.start()
+        time.sleep(45)
+        starts = [float(x) for x in lines if x.replace(".", "").isdigit()]
+        gaps = [round(b - a, 2) for a, b in zip(starts, starts[1:])]
+        emit(T, "restarts_in_45s", "ok" if len(starts) >= 5 else "rough", f"starts={len(starts)} gaps={gaps}", poll=w.poll())
+    finally:
+        w.terminate()
+    # crash with uncaught exception repeatedly: does it back off?
+    w = floo.Sandbox.create("python3", "-c", "import time;print(time.time(),flush=True);raise SystemExit(1)", app=APP, timeout=120, tags=TAG,
+                            experimental_options={"disk": "none", "restart": "always"})
+    try:
+        lines = []
+        def pump():
+            for l in w.stdout:
+                lines.append(l.strip())
+        th = threading.Thread(target=pump, daemon=True); th.start()
+        time.sleep(30)
+        emit(T, "crashloop_30s (info)", "ok", f"starts={len(lines)} first={lines[:3]} last={lines[-2:]}")
+    finally:
+        w.terminate()
+
+
+CHILD_SCRIPT = """
+import floo_sandbox as floo, sys, time, os
+app = floo.App.lookup(os.environ['STRESS_APP'])
+cs = [floo.Sandbox.create(app=app, timeout=600, experimental_options={'drive': '/project/src'}) for _ in range(2)]
+for c in cs:
+    c.exec('true').wait()
+    print('CHILD', c.object_id, flush=True)
+mode = sys.argv[1]
+if mode == 'exit':
+    print('EXITING', flush=True)
+    sys.exit(0)
+if mode == 'crash':
+    os.kill(os.getpid(), 9)
+time.sleep(600)
+"""
+
+
+def o_orphans():
+    """What happens to children when their worker exits, crashes, or is terminated."""
+    T = "orphans"
+    for mode in ["exit", "crash", "terminate"]:
+        w = floo.Sandbox.create("python3", "-c", CHILD_SCRIPT, mode, app=APP, image=worker_image(), timeout=600, tags=TAG,
+                                env={"STRESS_APP": APPNAME}, experimental_options={"disk": "none"})
+        kids = []
+        it = iter(w.stdout)
+        t0 = time.monotonic()
+        try:
+            for l in it:
+                if l.startswith("CHILD"):
+                    kids.append(l.split()[1])
+                if len(kids) == 2:
+                    break
+        except Exception as e:  # noqa: BLE001
+            emit(T, f"{mode}: read children", "fail", f"{type(e).__name__}: {e}")
+        if mode == "terminate":
+            w.terminate()
+        else:
+            w.wait(raise_on_termination=False)
+        t_end = time.monotonic()
+        states = []
+        for k in kids:
+            try:
+                c = floo.Sandbox.from_id(k)
+                deadline = time.monotonic() + 60
+                while c.poll() is None and time.monotonic() < deadline:
+                    time.sleep(2)
+                states.append((k[-6:], c.poll(), round(time.monotonic() - t_end, 1)))
+                if c.poll() is None:
+                    c.terminate()
+            except Exception as e:  # noqa: BLE001
+                states.append((k[-6:], f"{type(e).__name__}: {str(e)[:120]}"))
+        alive = [s for s in states if len(s) == 3 and s[1] is None]
+        emit(T, f"children_after_worker_{mode}", "ok" if kids and not alive else ("rough" if alive else "fail"),
+             f"worker rc={w.returncode} children (id, exit, secs after worker end)={states}; stderr={w.stderr.read()[-300:]}")
+
+
+def o_drive_outside_worker():
+    """A drive child made from outside (not from a worker); and a disk-backed worker touching /.floo-drives."""
+    T = "drive_outside"
+    t = time.monotonic()
+    try:
+        c = floo.Sandbox.create(app=APP, timeout=300, tags=TAG, experimental_options={"drive": "/project/src"})
+        try:
+            p = c.exec("sh", "-c", "echo hi > f && cat f && mount | grep -i project", workdir="/project/src")
+            o = p.stdout.read(); e = p.stderr.read(); rc = p.wait()
+            emit(T, "drive_sandbox_from_api", "ok" if rc == 0 else "fail", (o + e)[-400:], secs=round(time.monotonic() - t, 2))
+            c.filesystem.write_text("api", "/project/src/api.txt")
+            p = c.exec("cat", "/project/src/api.txt"); o = p.stdout.read(); p.wait()
+            emit(T, "filesystem_api_write_into_drive_then_exec", "ok" if o == "api" else "fail", repr(o))
+            time.sleep(8)
+            c.filesystem.write_text("api2", "/project/src/api2.txt")
+            got = c.filesystem.read_text("/project/src/f")
+            p = c.exec("cat", "/project/src/api2.txt"); o = p.stdout.read(); p.wait()
+            emit(T, "filesystem_api_while_vm_off", "ok" if o == "api2" and got == "hi\n" else "fail", f"exec saw {o!r}, read {got!r}")
+        finally:
+            c.terminate()
+    except Exception as e:  # noqa: BLE001
+        emit(T, "drive_sandbox_from_api", "fail", f"{type(e).__name__}: {e} {traceback.format_exc()[-300:]}")
+    script = """
+import floo_sandbox as floo, os
+c = floo.Sandbox.create(app=floo.App.lookup(os.environ['STRESS_APP']), timeout=120, experimental_options={'drive': '/project/src'})
+c.exec('true').wait()
+p = '/.floo-drives/' + c.object_id
+try:
+    open(p + '/x', 'w').write('x'); print('WROTE')
+except Exception as e:
+    print('ERR', type(e).__name__, e)
+c.terminate()
+"""
+    for label, opts in [("worker_with_disk", {}), ("worker_with_volume (skipped)", None)]:
+        if opts is None:
+            continue
+        t = time.monotonic()
+        w = floo.Sandbox.create("python3", "-c", script, app=APP, image=worker_image(), timeout=300, tags=TAG,
+                                env={"STRESS_APP": APPNAME}, experimental_options=opts or None)
+        o = w.stdout.read(); e = w.stderr.read(); w.wait(raise_on_termination=False)
+        emit(T, f"{label}_touches_floo_drives (info)", "ok", (o + e)[-500:], secs=round(time.monotonic() - t, 2))
+
+
+def o_listing():
+    T = "listing"
+    try:
+        items = list(floo.Sandbox.list(app_id=APP.app_id))
+        emit(T, "list_app_sandboxes (info)", "ok", f"{len(items)} live in app")
+    except Exception as e:  # noqa: BLE001
+        emit(T, "list_app_sandboxes (info)", "fail", f"{type(e).__name__}: {e}")
+
+
+def sweep():
+    n = 0
+    try:
+        for s in floo.Sandbox.list(app_id=APP.app_id):
+            try:
+                s.terminate(); n += 1
+            except Exception as e:  # noqa: BLE001
+                print("sweep terminate failed", s.object_id, e)
+    except Exception as e:  # noqa: BLE001
+        print("sweep list failed", e)
+    print(f"SWEEP terminated {n} left in app {APPNAME}", flush=True)
+    return n
+
+
+if __name__ == "__main__":
+    plan = sys.argv[1].split(",")
+    par = int(os.environ.get("PARALLEL", "3"))
+    sem = threading.Semaphore(par)
+    ths = []
+    t0 = time.monotonic()
+    for item in plan:
+        kind, _, what = item.partition(":")
+        def job(kind=kind, what=what):
+            with sem:
+                try:
+                    if kind == "w":
+                        run_worker(what.split("+"), timeout=int(os.environ.get("WORKER_TIMEOUT", "3600")))
+                    else:
+                        globals()["o_" + what]()
+                except Exception as e:  # noqa: BLE001
+                    emit(what, "CRASH", "fail", f"{type(e).__name__}: {e} {traceback.format_exc()[-800:]}")
+        th = threading.Thread(target=job); th.start(); ths.append(th)
+        time.sleep(2)
+    for th in ths:
+        th.join()
+    left = sweep()
+    Path("results").mkdir(exist_ok=True)
+    out = Path("results") / f"results-{int(time.time())}.json"
+    out.write_text(json.dumps(RESULTS, indent=1))
+    bad = [r for r in RESULTS if r["status"] != "ok"]
+    print(f"\n==== SUMMARY {len(RESULTS)} checks, {len(bad)} not ok, {round(time.monotonic() - t0)}s, swept {left} ====")
+    for r in bad:
+        print(f"{r['status'].upper():5} {r['test']} :: {r['check']} :: {r['detail'][:600]}")
