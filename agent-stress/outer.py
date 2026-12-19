@@ -6,7 +6,9 @@ from pathlib import Path
 import floo_sandbox as floo
 
 SDK = os.environ.get("WORKER_SDK", "0.5.2")
-APPNAME = os.environ.get("STRESS_APP", "agent-stress")
+import hashlib as _h
+# Each job its own app, so one job's closing sweep never ends another's sandboxes.
+APPNAME = os.environ.get("STRESS_APP", "agent-stress") + "-" + _h.sha1((sys.argv[1] if len(sys.argv) > 1 else "").encode()).hexdigest()[:8]
 TAG = {"stress": "esud4g"}
 APP = floo.App.lookup(APPNAME, create_if_missing=True)
 INNER = (Path(__file__).parent / "inner.py").read_text()
@@ -348,7 +350,10 @@ if __name__ == "__main__":
         def job(kind=kind, what=what):
             with sem:
                 try:
-                    if kind == "w":
+                    if kind == "s":
+                        for x in floo.Sandbox.list(app_id=floo.App.lookup(what).app_id):
+                            x.terminate(); print("SWEPT", what, x.object_id, flush=True)
+                    elif kind == "w":
                         run_worker(what.split("+"), timeout=int(os.environ.get("WORKER_TIMEOUT", "3600")))
                     else:
                         globals()["o_" + what]()

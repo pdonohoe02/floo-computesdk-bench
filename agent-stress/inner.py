@@ -20,7 +20,7 @@ def child(**kw):
     opts = {"drive": DRIVE}
     opts.update(kw.pop("opts", {}))
     t = time.monotonic()
-    c = floo.Sandbox.create(app=APP, timeout=kw.pop("timeout", 900), experimental_options=opts, **kw)
+    c = with_timeout(400, lambda: floo.Sandbox.create(app=APP, timeout=kw.pop("timeout", 900), experimental_options=opts, **kw))
     return c, time.monotonic() - t
 
 
@@ -29,10 +29,17 @@ def D(c):
 
 
 def sh(c, cmd, timeout=300, workdir=DRIVE):
+    """Run a shell line in the child; a call that outlives its own timeout by 60 s is a hang."""
     t = time.monotonic()
-    p = c.exec("sh", "-c", cmd, timeout=timeout, workdir=workdir)
-    out, err = p.stdout.read(), p.stderr.read()
-    rc = p.wait()
+    def go():
+        p = c.exec("sh", "-c", cmd, timeout=timeout, workdir=workdir)
+        out, err = p.stdout.read(), p.stderr.read()
+        return p.wait(), out, err
+    try:
+        rc, out, err = with_timeout(timeout + 60, go)
+    except TimeoutError:
+        emit("HANG", "fail", f"exec did not return in {timeout + 60}s: {cmd[:200]!r} on {c.object_id}")
+        raise
     return rc, out, err, time.monotonic() - t
 
 
@@ -935,6 +942,36 @@ def t_stress_mix():
     for c in cs:
         c.terminate()
     emit(f"mixed_{mins}min_4_children", "ok" if not errors else "fail", errors[:8], ops=ops["n"], errors=len(errors))
+
+
+def t_hang_hunt():
+    """Short-keep_warm and short-lived children: find execs that never return."""
+    for kw, ct in [(1, 900), (2, 900), (5, 900), (None, 900), (1, 40), (None, 40)]:
+        opts = {} if kw is None else {"keep_warm": kw}
+        label = f"keep_warm={kw},timeout={ct}"
+        t = time.monotonic()
+        try:
+            c, s = child(timeout=ct, opts=opts)
+        except Exception as e:  # noqa: BLE001
+            emit(f"{label}: create", "fail", f"{type(e).__name__}: {e}", secs=round(time.monotonic() - t, 2)); continue
+        try:
+            lat = []
+            for i in range(6):
+                try:
+                    rc, o, e, s = sh(c, f"echo {i} > n; cat n", timeout=30)
+                    lat.append(round(s, 2) if o.strip() == str(i) else f"bad:{o!r}{e[-80:]!r}")
+                except Exception as e:  # noqa: BLE001
+                    lat.append(f"{type(e).__name__}")
+                    if ct == 40 and time.monotonic() - t > 40:
+                        break
+                time.sleep([0, 3, 8, 0.5, 12, 2][i])
+            hung = [x for x in lat if not isinstance(x, float)]
+            emit(f"{label}: 6 execs with idle gaps", "ok" if not hung else "fail", f"per-exec {lat}", secs=round(time.monotonic() - t, 1))
+        finally:
+            try:
+                with_timeout(60, c.terminate)
+            except Exception as e:  # noqa: BLE001
+                emit(f"{label}: terminate", "fail", f"{type(e).__name__}: {e}")
 
 
 TESTS = {k[2:]: v for k, v in globals().items() if k.startswith("t_")}
