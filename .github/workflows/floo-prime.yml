@@ -8,7 +8,8 @@
 #   07:35  burst survival 08:00
 #   08:38  OCI boot and Burst TTI 09:00
 #   12:35  Burst TTI (8:00 AM ET) and DAX (8:30 AM ET); moves with US daylight time
-# Remove once the spare refill makes spares for the image a burst asks for (getfloo/floo 6358).
+# Off unless the repository variable FLOO_PRIME_WINDOWS is 'true' (Settings > Secrets and variables >
+# Actions > Variables). Remove once the spare refill makes spares for the image a burst asks for (getfloo/floo 6358).
 name: floo prime
 on:
   schedule:
@@ -21,6 +22,8 @@ permissions:
   contents: read
 jobs:
   prime:
+    # Feature flag: off by default.
+    if: ${{ vars.FLOO_PRIME_WINDOWS == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
