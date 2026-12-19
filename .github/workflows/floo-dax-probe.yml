@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: floo-bench
+  group: floo-dax-probe
   cancel-in-progress: false
 jobs:
   probe:
