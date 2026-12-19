@@ -5,6 +5,7 @@ ROOT_DIR=${2:-/tmp/opencode-provider-benchmark}
 st() { awk '/^cpu /{print $2+$3, $4, $5, $6, $9}' /proc/stat; }  # user sys idle iowait steal (ticks)
 vm() { awk '/^(pswpout|pswpin|pgfault|pgmajfault|allocstall_movable|allocstall_normal|pgscan_direct|pgsteal_kswapd|pgsteal_direct) /{printf "%s=%s ", $1, $2}' /proc/vmstat; }
 mi() { awk '/^(MemFree|Cached|AnonPages|AnonHugePages|Shmem|Dirty):/{printf "%s=%dM ", $1, $2/1024}' /proc/meminfo; }
+echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 echo "FACT nproc=$(nproc) kernel=$(uname -r) mhz=$(awk -F: '/cpu MHz/{print $2; exit}' /proc/cpuinfo)"
 echo "FACT thp_enabled=$(cat /sys/kernel/mm/transparent_hugepage/enabled 2>&1) thp_defrag=$(cat /sys/kernel/mm/transparent_hugepage/defrag 2>&1)"
 echo "FACT cmdline=$(cat /proc/cmdline)"
