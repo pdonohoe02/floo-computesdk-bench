@@ -1043,6 +1043,32 @@ def t_ticker_conn():
     emit("sleeps_with_idle_tcp_open", "ok" if not late else "fail", f"late={late}", secs=round(time.time() - t0, 1))
 
 
+def t_api_big():
+    """sb.filesystem moves big files in 4 MiB parts: into and out of a drive path."""
+    c, _ = child()
+    try:
+        d = D(c)
+        sh(c, "true")
+        for mb in [6, 20, 64]:
+            data = os.urandom(mb << 20)
+            t = time.monotonic()
+            try:
+                c.filesystem.write_bytes(data, f"{DRIVE}/api{mb}.bin"); w = time.monotonic() - t
+                got = (d / f"api{mb}.bin").read_bytes()
+                emit(f"api_write_{mb}MiB_into_drive", "ok" if got == data else "fail", f"drive reads {len(got)} bytes", secs=round(w, 2))
+            except Exception as e:  # noqa: BLE001
+                emit(f"api_write_{mb}MiB_into_drive", "fail", f"{type(e).__name__}: {e}", secs=round(time.monotonic() - t, 2))
+            (d / f"w{mb}.bin").write_bytes(data)
+            t = time.monotonic()
+            try:
+                got = c.filesystem.read_bytes(f"{DRIVE}/w{mb}.bin")
+                emit(f"api_read_{mb}MiB_from_drive", "ok" if got == data else "fail", f"{len(got)} bytes", secs=round(time.monotonic() - t, 2))
+            except Exception as e:  # noqa: BLE001
+                emit(f"api_read_{mb}MiB_from_drive", "fail", f"{type(e).__name__}: {e}", secs=round(time.monotonic() - t, 2))
+    finally:
+        c.terminate()
+
+
 TESTS = {k[2:]: v for k, v in globals().items() if k.startswith("t_")}
 
 if __name__ == "__main__":

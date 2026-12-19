@@ -228,6 +228,101 @@ def o_standby():
         w.terminate()
 
 
+def o_output_shape():
+    """Which part of a worker's long stdout survives: head, tail, or holes."""
+    T = "output_shape"
+    w = floo.Sandbox.create("python3", "-c", "import sys\nfor i in range(1000000): sys.stdout.write(f'{i:09d}\\n')", app=APP, timeout=180, tags=TAG, experimental_options={"disk": "none"})
+    o = w.stdout.read(); w.wait(raise_on_termination=False)
+    nums = [int(x) for x in o.split()]
+    holes = [(a, b) for a, b in zip(nums, nums[1:]) if b != a + 1]
+    emit(T, "worker_10MB_numbered_lines", "ok" if len(nums) == 1000000 else "fail", f"got {len(nums)} lines, first={nums[:1]} last={nums[-1:]} gaps={holes[:5]} ngaps={len(holes)}")
+    # slow reader: start reading 10 s late
+    w = floo.Sandbox.create("python3", "-c", "import sys\nfor i in range(1000000): sys.stdout.write(f'{i:09d}\\n')", app=APP, timeout=180, tags=TAG, experimental_options={"disk": "none"})
+    time.sleep(10)
+    o = w.stdout.read(); w.wait(raise_on_termination=False)
+    nums = [int(x) for x in o.split()]
+    holes = [(a, b) for a, b in zip(nums, nums[1:]) if b != a + 1]
+    emit(T, "worker_10MB_read_late", "ok" if len(nums) == 1000000 else "fail", f"got {len(nums)} lines, first={nums[:1]} last={nums[-1:]} gaps={holes[:5]}")
+
+
+SDK041 = """
+from pathlib import Path
+import floo_sandbox as floo, os
+child = floo.Sandbox.create(app=floo.App.lookup(os.environ['STRESS_APP']), timeout=300, experimental_options={"drive": "/project/src"})
+try:
+    shared = Path("/.floo-drives") / child.object_id
+    (shared / "test.py").write_text("from pathlib import Path\nassert sum([2, 3]) == 5\nPath('result.txt').write_text('passed')\n")
+    test = child.exec("python3", "test.py", workdir="/project/src")
+    if test.wait() != 0:
+        raise RuntimeError(test.stderr.read())
+    print((shared / "result.txt").read_text())
+finally:
+    child.terminate()
+"""
+
+
+def o_docs_example_pinned_sdk():
+    """The docs' worker example pins floo-sandbox==0.4.1 in the worker image."""
+    T = "docs_example"
+    for v in ["0.4.1", "0.5.2"]:
+        t = time.monotonic()
+        try:
+            w = floo.Sandbox.create("python3", "-c", SDK041, app=APP, image=floo.Image.debian_slim().pip_install(f"floo-sandbox=={v}"),
+                                    timeout=600, tags=TAG, env={"STRESS_APP": APPNAME}, experimental_options={"disk": "none"})
+            w.wait(raise_on_termination=False)
+            o = w.stdout.read().strip(); e = w.stderr.read()
+            emit(T, f"docs_worker_example_sdk_{v}", "ok" if o == "passed" else "fail", f"rc={w.returncode} out={o!r} err={e[-500:]}", secs=round(time.monotonic() - t, 1))
+        except Exception as e:  # noqa: BLE001
+            emit(T, f"docs_worker_example_sdk_{v}", "fail", f"{type(e).__name__}: {e}", secs=round(time.monotonic() - t, 1))
+
+
+RESTART_KIDS = """
+import floo_sandbox as floo, os, time, sys
+from pathlib import Path
+app = floo.App.lookup(os.environ['STRESS_APP'])
+marker = Path('/tmp/run')
+n = int(marker.read_text()) + 1 if marker.exists() else 1
+marker.write_text(str(n))
+print('RUN', n, 'drives', sorted(os.listdir('/.floo-drives')) if os.path.exists('/.floo-drives') else None, flush=True)
+c = floo.Sandbox.create(app=app, timeout=300, experimental_options={'drive': '/project/src'})
+c.exec('true').wait()
+(Path('/.floo-drives') / c.object_id / 'x').write_text(str(n))
+print('CHILD', c.object_id, flush=True)
+if n < 3:
+    sys.exit(1)
+time.sleep(1)
+"""
+
+
+def o_restart_children():
+    """restart=always worker: what happens to its children and its /tmp across a restart."""
+    T = "restart_children"
+    w = floo.Sandbox.create("python3", "-c", RESTART_KIDS, app=APP, image=worker_image(), timeout=180, tags=TAG,
+                            env={"STRESS_APP": APPNAME}, experimental_options={"disk": "none", "restart": "always"})
+    lines = []
+    def pump():
+        buf = ""
+        for ch in w.stdout:
+            buf += ch
+            while "\n" in buf:
+                l, buf = buf.split("\n", 1); lines.append(l)
+    th = threading.Thread(target=pump, daemon=True); th.start(); th.join(60)
+    kids = [l.split()[1] for l in lines if l.startswith("CHILD")]
+    states = []
+    for k in kids:
+        try:
+            states.append((k[-6:], floo.Sandbox.from_id(k).poll()))
+        except Exception as e:  # noqa: BLE001
+            states.append((k[-6:], f"{type(e).__name__}"))
+    emit(T, "children_across_restarts (info)", "ok", f"lines={lines[:8]} child states={states} err={w.stderr.read()[-300:] if w.poll() is not None else ''}")
+    w.terminate()
+    for k in kids:
+        try:
+            floo.Sandbox.from_id(k).terminate()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def o_restart():
     T = "restart_always"
     w = floo.Sandbox.create("sh", "-c", "date +%s.%N; sleep 2; exit 3", app=APP, timeout=120, tags=TAG,
