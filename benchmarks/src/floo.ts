@@ -74,6 +74,17 @@ const sharedByKey = new Map<string, Shared>();
 /** Ids of memory snapshots this process took: `create` restores these, not images. */
 const memorySnapshots = new Set<string>();
 
+/** The sandboxes this process made, by id, until destroyed: a later call by id (destroy, snapshot,
+ *  getById) uses the handle it already has instead of asking floo for the sandbox again. */
+const madeHere = new Map<string, any>();
+function made(sandbox: any): { instance: any; instanceId: string } {
+  madeHere.set(sandbox.sandboxId, sandbox);
+  return { instance: sandbox, instanceId: sandbox.sandboxId };
+}
+async function sandboxById(config: any, sandboxId: string): Promise<any> {
+  return madeHere.get(sandboxId) ?? config._client.sandboxes.fromId(sandboxId);
+}
+
 function sharedResources(config: FlooConfig, appName: string): Shared {
   const key = JSON.stringify([config.apiKey, config.apiUrl, config.orgId, appName]);
   let shared = sharedByKey.get(key);
@@ -204,12 +215,10 @@ const _floo = defineProvider<any, any>({
         if (snapshotId && memorySnapshots.has(snapshotId)) {
           // A restore keeps the snapshot's image, env, network and timeout; floo takes nothing else.
           const snapshot = await client.sandboxSnapshots.fromId(snapshotId);
-          const sandbox = await client.sandboxes.experimentalFromSnapshot(snapshot);
-          return { instance: sandbox, instanceId: sandbox.sandboxId };
+          return made(await client.sandboxes.experimentalFromSnapshot(snapshot));
         }
         if (process.env.FLOO_PRESET && !snapshotId) {
-          const sandbox = await createFromPreset(config, options, process.env.FLOO_PRESET);
-          return { instance: sandbox, instanceId: sandbox.sandboxId };
+          return made(await createFromPreset(config, options, process.env.FLOO_PRESET));
         }
         const source: string | undefined = snapshotId || templateId || imageTag;
         const cacheKey = source ?? DEFAULT_IMAGE;
@@ -240,13 +249,11 @@ const _floo = defineProvider<any, any>({
           }
           params.volumes = map;
         }
-        const sandbox = await client.sandboxes.create(app, await image, params);
-        return { instance: sandbox, instanceId: sandbox.sandboxId };
+        return made(await client.sandboxes.create(app, await image, params));
       },
       getById: async (config: any, sandboxId: string) => {
         try {
-          const sandbox = await config._client.sandboxes.fromId(sandboxId);
-          return { instance: sandbox, instanceId: sandboxId };
+          return { instance: await sandboxById(config, sandboxId), instanceId: sandboxId };
         } catch {
           return null;
         }
@@ -256,11 +263,11 @@ const _floo = defineProvider<any, any>({
       },
       destroy: async (config: any, sandboxId: string) => {
         try {
-          const sandbox = await config._client.sandboxes.fromId(sandboxId);
-          await sandbox.terminate();
+          await (await sandboxById(config, sandboxId)).terminate();
         } catch (error) {
           if (!(error instanceof NotFoundError)) throw error;
         }
+        madeHere.delete(sandboxId);
       },
       runCommand: async (sandbox: any, command: string, options: any = {}) => {
         const start = Date.now();
@@ -333,8 +340,7 @@ const _floo = defineProvider<any, any>({
     // stops the source's machine and refuses while a persistent sandbox still runs something.
     snapshot: {
       create: async (config: any, sandboxId: string) => {
-        const sandbox = await config._client.sandboxes.fromId(sandboxId);
-        const snapshot = await sandbox.experimentalSnapshot();
+        const snapshot = await (await sandboxById(config, sandboxId)).experimentalSnapshot();
         memorySnapshots.add(snapshot.snapshotId);
         return { id: snapshot.snapshotId, snapshot, provider: 'floo', createdAt: new Date() };
       },
