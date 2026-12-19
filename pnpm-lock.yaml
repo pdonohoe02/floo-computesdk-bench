@@ -314,8 +314,8 @@ importers:
         specifier: ^0.8.3
         version: 0.8.3
       floo-sandbox:
-        specifier: file:vendor/floo-sandbox-0.7.3.tgz
-        version: file:vendor/floo-sandbox-0.7.3.tgz
+        specifier: file:vendor/floo-sandbox-0.7.4.tgz
+        version: file:vendor/floo-sandbox-0.7.4.tgz
       gravixlayer:
         specifier: ^0.1.62
         version: 0.1.62(@opentelemetry/api@1.10.0)
@@ -3930,9 +3930,9 @@ packages:
   flatted@3.4.4:
     resolution: {integrity: sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==}
 
-  floo-sandbox@file:vendor/floo-sandbox-0.7.3.tgz:
-    resolution: {integrity: sha512-Fi5m11/cz9lzKdn+6aqMmqi9KJHKPW5hTI5uEZc/cxe6MRKA0ruDzhJhaROShoodoUz3hU5obgD1iBgOsmphWA==, tarball: file:vendor/floo-sandbox-0.7.3.tgz}
-    version: 0.7.3
+  floo-sandbox@file:vendor/floo-sandbox-0.7.4.tgz:
+    resolution: {integrity: sha512-ha6cPDtykX8p8/A2wkeKcypKdKT3FjnERY7uwfBfbTDQkSWfAA2/9OoW6F3P6AbG3Izp1VVncnSUvZq5nVkUbg==, tarball: file:vendor/floo-sandbox-0.7.4.tgz}
+    version: 0.7.4
     engines: {node: '>=22.19.0'}
 
   follow-redirects@1.16.3:
@@ -10374,7 +10374,7 @@ snapshots:
 
   flatted@3.4.4: {}
 
-  floo-sandbox@file:vendor/floo-sandbox-0.7.3.tgz: {}
+  floo-sandbox@file:vendor/floo-sandbox-0.7.4.tgz: {}
 
   follow-redirects@1.16.3: {}
 
