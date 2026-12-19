@@ -18,7 +18,7 @@ for (const [i, where] of rounds.entries()) {
     const first = Date.now();
     await sb.runCommand('true');
     const booted = Date.now();
-    const r = await sb.runCommand(`SWAPPINESS=${process.env.SWAPPINESS ?? ''} bash /root/dax-probe.sh 0 ${root} 2>&1`);
+    const r = await sb.runCommand(`TMP_ON_DISK=${process.env.TMP_ON_DISK ?? ''} MGLRU=${process.env.MGLRU ?? ''} bash /root/dax-probe.sh 0 ${root} 2>&1`);
     console.log(`==== round ${i + 1} root=${root} ${sb.sandboxId} create=${created - t0}ms first_cmd=${booted - first}ms probe=${Date.now() - booted}ms\n${r.stdout}${r.stderr}`);
   } finally {
     await sb.destroy().catch((e: any) => console.log('destroy failed', e));

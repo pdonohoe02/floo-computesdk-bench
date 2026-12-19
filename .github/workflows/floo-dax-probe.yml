@@ -20,7 +20,7 @@ jobs:
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
       ROUNDS: 'tmp,tmp,tmp,tmp,tmp,tmp'
-      SWAPPINESS: '200'
+      TMP_ON_DISK: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
