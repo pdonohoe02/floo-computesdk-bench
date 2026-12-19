@@ -44,7 +44,8 @@ fi
 ( p=($(st)); while sleep 2; do c=($(st)); t=$(( c[0]+c[1]+c[2]+c[3]+c[4] - p[0]-p[1]-p[2]-p[3]-p[4] )); [ $t -gt 0 ] || t=1
   echo "S $(date +%s) usr=$(( (c[0]-p[0])*100/t )) sys=$(( (c[1]-p[1])*100/t )) idle=$(( (c[2]-p[2])*100/t )) io=$(( (c[3]-p[3])*100/t )) steal=$(( (c[4]-p[4])*100/t )) $(vm)$(mi)"; p=("${c[@]}"); done ) &
 sampler=$!
-echo "BUILD_START $(date +%s) root=$ROOT_DIR swaps=$(tail -n +2 /proc/swaps | tr -s ' ' | tr '\n' ';') zswap=$(cat /sys/module/zswap/parameters/enabled 2>/dev/null) tmp=$(df -m /tmp | tail -1 | tr -s ' ')"
+[ -z "$SWAPPINESS" ] || sysctl -qw vm.swappiness=$SWAPPINESS
+echo "BUILD_START $(date +%s) swappiness=$(cat /proc/sys/vm/swappiness) root=$ROOT_DIR swaps=$(tail -n +2 /proc/swaps | tr -s ' ' | tr '\n' ';') zswap=$(cat /sys/module/zswap/parameters/enabled 2>/dev/null) tmp=$(df -m /tmp | tail -1 | tr -s ' ')"
 BENCH_ROOT=$ROOT_DIR BENCH_PROVIDER=floo BENCH_REGION=unknown bash /root/dax-benchmark.sh > /root/build.log 2>&1
 grep -E '^BENCH_(PHASE|FAIL|ERROR)' /root/build.log
 grep -q '^BENCH_FAIL' /root/build.log && { echo FAILTAIL; grep -v '^BENCH_' /root/build.log | tail -40; df -m / /tmp /run/disk 2>&1; dmesg 2>/dev/null | tail -20; }
