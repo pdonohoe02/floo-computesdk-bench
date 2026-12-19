@@ -1,6 +1,2 @@
 {"env": {"PARALLEL": "3"},
- "groups": [
-  {"g": "o:output_shape,o:docs_example_pinned_sdk,o:restart_children", "min": 25, "env": ""},
-  {"g": "w:api_big", "min": 20, "env": ""},
-  {"g": "w:tree_scale", "min": 70, "env": "TREE_FILES=210000"}
- ]}
+ "groups": [{"g": "o:docs_example_pinned_sdk", "min": 15, "env": ""}]}

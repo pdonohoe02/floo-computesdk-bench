@@ -245,7 +245,7 @@ def o_output_shape():
     emit(T, "worker_10MB_read_late", "ok" if len(nums) == 1000000 else "fail", f"got {len(nums)} lines, first={nums[:1]} last={nums[-1:]} gaps={holes[:5]}")
 
 
-SDK041 = """
+SDK041 = r"""
 from pathlib import Path
 import floo_sandbox as floo, os
 child = floo.Sandbox.create(app=floo.App.lookup(os.environ['STRESS_APP']), timeout=300, experimental_options={"drive": "/project/src"})
