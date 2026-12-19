@@ -974,6 +974,38 @@ def t_hang_hunt():
                 emit(f"{label}: terminate", "fail", f"{type(e).__name__}: {e}")
 
 
+def t_hang_probe():
+    """Step by step, every drive call bounded, around a child whose machine has gone idle."""
+    def step(name, fn, secs=60):
+        t = time.monotonic()
+        try:
+            r = with_timeout(secs, fn)
+            emit(name, "ok", repr(r)[:200], secs=round(time.monotonic() - t, 3))
+            return r
+        except Exception as e:  # noqa: BLE001
+            emit(name, "fail", f"{type(e).__name__}: {e}", secs=round(time.monotonic() - t, 3))
+            return None
+    for kw in [1, 5, None]:
+        opts = {} if kw is None else {"keep_warm": kw}
+        c = step(f"kw={kw} create", lambda: floo.Sandbox.create(app=APP, timeout=600, experimental_options={"drive": DRIVE, **opts}))
+        if c is None:
+            continue
+        d = D(c)
+        step(f"kw={kw} drive write before exec", lambda: (d / "a").write_text("1"))
+        step(f"kw={kw} exec 1", lambda: c.exec("cat", "a", workdir=DRIVE).stdout.read())
+        step(f"kw={kw} drive read right after exec", lambda: (d / "a").read_text())
+        time.sleep(12)
+        step(f"kw={kw} drive listdir after 12s idle", lambda: os.listdir(d))
+        step(f"kw={kw} drive write after 12s idle", lambda: (d / "b").write_text("2"))
+        step(f"kw={kw} drive read after 12s idle", lambda: (d / "b").read_text())
+        step(f"kw={kw} exec 2 after idle", lambda: c.exec("cat", "b", workdir=DRIVE).stdout.read())
+        time.sleep(12)
+        step(f"kw={kw} filesystem api read after idle", lambda: c.filesystem.read_text(f"{DRIVE}/b"))
+        step(f"kw={kw} exec 3 after idle", lambda: c.exec("cat", "b", workdir=DRIVE).stdout.read(), 120)
+        step(f"kw={kw} terminate", lambda: c.terminate())
+        step(f"kw={kw} drive read after terminate", lambda: (d / "b").read_text())
+
+
 TESTS = {k[2:]: v for k, v in globals().items() if k.startswith("t_")}
 
 if __name__ == "__main__":

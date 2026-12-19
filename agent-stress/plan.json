@@ -1,6 +1,2 @@
-{"env": {"WORKER_TIMEOUT": "1800", "PARALLEL": "3"},
- "groups": ["s:agent-stress,w:hang_hunt",
-            "w:detached",
-            "w:lifecycle",
-            "w:sqlite+posix",
-            "o:drive_outside_worker,o:listing"]}
+{"env": {"PARALLEL": "3"},
+ "groups": [{"g": "w:hang_probe", "min": 14}]}

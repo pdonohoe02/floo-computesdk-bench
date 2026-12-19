@@ -19,7 +19,7 @@ jobs:
   stress:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: ${{ matrix.group.min }}
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -36,7 +36,6 @@ jobs:
           python-version: '3.12'
       - run: pip install -q "floo-sandbox==0.5.2"
       - name: run
-        timeout-minutes: 330
         run: |
           eval "$(jq -r '.env | to_entries[] | "export \(.key)=\(.value|@sh)"' agent-stress/plan.json)"
-          cd agent-stress && python -u outer.py "${{ matrix.group }}" 2>&1 | tee run.log
+          cd agent-stress && WORKER_TIMEOUT=$(( ${{ matrix.group.min }} * 60 - 240 )) python -u outer.py "${{ matrix.group.g }}" 2>&1 | tee run.log
