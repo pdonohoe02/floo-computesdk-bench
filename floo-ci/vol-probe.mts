@@ -6,14 +6,14 @@ const compute: any = floo({ apiKey: process.env.FLOO_API_KEY!, apiUrl: process.e
 const dir = '/mnt/bench-volume';
 const shapes = [
   { name: 'big1+small100', big: 1, small: 100 },
-  { name: 'big4', big: 4, small: 0 },
+  { name: 'small200', big: 0, small: 200 },
   { name: 'big16x16mb', big: 0, small: 0, mid: 16 },
 ];
 const configs = [
-  { name: 'stream+memlimit', env: 'GOMEMLIMIT=128MiB', flags: '', at: 16 },
-  { name: 'stream-8mb+memlimit', env: 'GOMEMLIMIT=128MiB', flags: '--write-block-size-mb=8', at: 16 },
-  { name: 'stream-8mb-x16+memlimit', env: 'GOMEMLIMIT=128MiB', flags: '--write-block-size-mb=8 --write-global-max-blocks=16', at: 16 },
-  { name: 'stream-8mb-x16', env: '', flags: '--write-block-size-mb=8 --write-global-max-blocks=16', at: 16 },
+  { name: 'as-now-at8', env: '', flags: '', at: 8 },
+  { name: 'as-now-at4', env: '', flags: '', at: 4 },
+  { name: '8mb+memlimit-at8', env: 'GOMEMLIMIT=128MiB', flags: '--write-block-size-mb=8', at: 8 },
+  { name: '8mb+memlimit-at4', env: 'GOMEMLIMIT=128MiB', flags: '--write-block-size-mb=8', at: 4 },
 ];
 const script = (s: any, c: any, n: number) => `
 set -u
