@@ -1,0 +1,32 @@
+# Readies floo's prod pool before ComputeSDK's daily startup benches (Patrick, 2026-12-19: tuning
+# capacity to their windows is fine for now). Each run starts the suite's warm job and one
+# 100-wide node:22 burst on the submission build: the warm job keeps a pool host up for 40
+# minutes, and the burst leaves host 3's spare machines made for node:22 (the refill follows
+# recent boots), so ComputeSDK's own burst finds them ready instead of booting them mid-burst.
+#
+# Times (UTC) are about 20 minutes before ComputeSDK's runs:
+#   07:35  burst survival 08:00
+#   08:38  OCI boot and Burst TTI 09:00
+#   12:35  Burst TTI (8:00 AM ET) and DAX (8:30 AM ET); moves with US daylight time
+# Remove once the spare refill makes spares for the image a burst asks for (getfloo/floo 6358).
+name: floo prime
+on:
+  schedule:
+    - cron: '35 7 * * *'
+    - cron: '38 8 * * *'
+    - cron: '35 12 * * *'
+  workflow_dispatch: {}
+permissions:
+  actions: write
+  contents: read
+jobs:
+  prime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start a warmed burst on the submission build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run floo-suite.yml --repo "$GITHUB_REPOSITORY" \
+            --ref claude/project-thread-72uh5z -f benches=tti-burst100 -f warm=1
