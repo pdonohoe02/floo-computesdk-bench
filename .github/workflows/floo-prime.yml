@@ -1,5 +1,5 @@
-# Readies floo's prod pool before ComputeSDK's daily startup benches (Patrick, 2026-12-19: tuning
-# capacity to their windows is fine for now). Each run starts the suite's warm job and one
+# Readies floo's prod pool before ComputeSDK's daily startup benches
+# Each run starts the suite's warm job and one
 # 100-wide node:22 burst on the submission build: the warm job keeps a pool host up for 40
 # minutes, and the burst leaves host 3's spare machines made for node:22 (the refill follows
 # recent boots), so ComputeSDK's own burst finds them ready instead of booting them mid-burst.
