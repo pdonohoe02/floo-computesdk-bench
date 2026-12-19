@@ -44,6 +44,8 @@ fi
   echo "S $(date +%s) usr=$(( (c[0]-p[0])*100/t )) sys=$(( (c[1]-p[1])*100/t )) idle=$(( (c[2]-p[2])*100/t )) io=$(( (c[3]-p[3])*100/t )) steal=$(( (c[4]-p[4])*100/t )) $(vm)$(mi)"; p=("${c[@]}"); done ) &
 sampler=$!
 echo "BUILD_START $(date +%s) root=$ROOT_DIR swaps=$(tail -n +2 /proc/swaps | tr -s ' ' | tr '\n' ';') zswap=$(cat /sys/module/zswap/parameters/enabled 2>/dev/null) tmp=$(df -m /tmp | tail -1 | tr -s ' ')"
-BENCH_ROOT=$ROOT_DIR BENCH_PROVIDER=floo BENCH_REGION=unknown bash /root/dax-benchmark.sh 2>&1 | grep -E '^BENCH_(PHASE|FAIL|ERROR)'
+BENCH_ROOT=$ROOT_DIR BENCH_PROVIDER=floo BENCH_REGION=unknown bash /root/dax-benchmark.sh > /root/build.log 2>&1
+grep -E '^BENCH_(PHASE|FAIL|ERROR)' /root/build.log
+grep -q '^BENCH_FAIL' /root/build.log && { echo FAILTAIL; grep -v '^BENCH_' /root/build.log | tail -40; df -m / /tmp /run/disk 2>&1; dmesg 2>/dev/null | tail -20; }
 echo "BUILD_END $(date +%s) $(vm) swaps=$(tail -n +2 /proc/swaps | tr -s ' ' | tr '\n' ';')"
 kill $sampler
