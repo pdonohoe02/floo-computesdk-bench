@@ -7,10 +7,8 @@ const dir = '/mnt/bench-volume';
 const check = `cat ${dir}/marker.txt 2>&1; echo; ls ${dir}/small 2>/dev/null | wc -l; stat -c%s ${dir}/seq.bin 2>/dev/null || echo 0`;
 const now = () => performance.now();
 const cases = [
-  { name: 'tiny', files: 5, mb: 0, forced: false },
-  { name: 'small-files-20', files: 20, mb: 0, forced: false },
-  { name: 'seq-64mb', files: 0, mb: 64, forced: false },
   { name: 'full-forced', files: 100, mb: 64, forced: true },
+  { name: 'files-200', files: 200, mb: 0, forced: false },
 ];
 for (const c of cases) {
   const volume = await compute.volume.create({ name: `vol-probe-${Date.now().toString(36)}` });
@@ -21,9 +19,15 @@ for (const c of cases) {
     if (c.forced) {
       const s = now();
       try {
-        const text = await a.getInstance().filesystem.readText(`${dir}/marker.txt`);
+        const text = await a.getInstance().sandbox.filesystem.readText(`${dir}/marker.txt`);
         console.log(`${c.name}: forced commit via a file read took ${(now() - s).toFixed(0)} ms, read ${JSON.stringify(text)}`);
       } catch (e: any) { console.log(`${c.name}: forced read failed after ${(now() - s).toFixed(0)} ms: ${e?.message ?? e}`); }
+    }
+    if (c.forced) {
+      const peer: any = await compute.sandbox.create({ volumes: [{ volume, mountPath: dir }] });
+      const p = await peer.runCommand(check);
+      console.log(`${c.name}: a live peer after the forced commit sees ${JSON.stringify(p.stdout)}`);
+      await peer.destroy();
     }
     let s = now();
     await a.destroy();
