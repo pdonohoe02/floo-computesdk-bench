@@ -51,6 +51,6 @@ const present = Object.values(groupScores);
 console.log('');
 console.log(`**Estimated rating: ${present.length ? mean(present).toFixed(1) : '—'}** (from ${present.length} of 5 groups)`);
 if (missing.length) console.log(`\nNo score for: ${missing.join(', ')} (left out of their groups, not counted as 0).`);
-// ComputeSDK scores a bench that ran without a floo row as 0, and its composite also has tmp-filesystem,
-// which this suite does not run; floo-ci/lab.mjs readout gives the rating that way, over experiments/baseline.json.
-console.log('\nFor the rating as ComputeSDK computes it (missing benches at 0, the rest from the baseline): `node floo-ci/lab.mjs readout <run id>`.');
+// ComputeSDK leaves out a bench that didn't run that day and scores 0 for one that ran without a floo row;
+// floo-ci/lab.mjs readout gives the rating that way, filling this run's missing benches from experiments/baseline.json.
+console.log('\nFor the full rating with the benches this run skipped taken from the baseline: `node floo-ci/lab.mjs readout <run id>`.');

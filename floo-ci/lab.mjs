@@ -14,8 +14,9 @@
 //
 // The weights are ComputeSDK's own (SANDBOX_BENCH_GROUPS in benchmarks/stealth/composite/
 // provider-weekly-composite.ts, checked against computesdk/benchmarks master on 2026-12-18): five
-// equal groups, each the plain mean of its benches, so one bench is worth 20% / (benches in its group).
-// A bench floo has no score for counts 0 on the platform.
+// equal groups, each the mean of the benches that ran that day. A bench that ran without a floo row
+// scores 0; a bench that didn't run that day is left out of its group (aggregateWeek). Two benches in
+// the composite don't run today (PARKED), so one bench is worth 20% / (running benches in its group).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -32,9 +33,14 @@ export const GROUPS = {
   state: ['snapshot', 'snapshot-fanout', 'filesystem-snapshot', 'fidelity', 'pause-resume'],
   reliability: ['soak', 'burst-survival', 'os-capabilities'],
 };
+// In the composite but not run on a schedule (computesdk/benchmarks master, 2026-12-18): burst-1k's cron
+// is commented out ("Parked until release"), and tmp-filesystem has no workflow at all. They count only
+// on a day ComputeSDK runs them, so they are left out here; move one back when its schedule appears.
+export const PARKED = ['burst-1k', 'tmp-filesystem'];
+const running = (bs) => bs.filter((b) => !PARKED.includes(b));
 const groupOf = Object.fromEntries(Object.entries(GROUPS).flatMap(([g, bs]) => bs.map((b) => [b, g])));
 /** Rating points one bench point is worth. */
-export const weight = (bench) => (groupOf[bench] ? 1 / 5 / GROUPS[groupOf[bench]].length : 0);
+export const weight = (bench) => (groupOf[bench] && !PARKED.includes(bench) ? 1 / 5 / running(GROUPS[groupOf[bench]]).length : 0);
 
 const gh = (path, ...extra) => execFileSync('gh', ['api', path, ...extra], { encoding: 'utf8', maxBuffer: 256 << 20 });
 const ghJson = (path) => JSON.parse(gh(path));
@@ -193,7 +199,7 @@ export function loadBaseline() {
 export function rating(scores, baseline = loadBaseline()) {
   const filled = [], zero = [];
   const groups = Object.fromEntries(Object.entries(GROUPS).map(([g, bs]) => {
-    const vals = bs.map((b) => {
+    const vals = running(bs).map((b) => {
       if (Number.isFinite(scores[b])) return scores[b];
       const base = baseline.benches[b]?.score;
       if (Number.isFinite(base)) { filled.push(b); return base; }
@@ -244,6 +250,7 @@ function cmdReadout(ids) {
     console.log(`\n**Rating with this run's benches over the baseline: ${f1(est.total)}** (${Object.entries(est.groups).map(([g, v]) => `${g} ${f1(v)}`).join(', ')})`);
     if (est.filled.length) console.log(`From the baseline (experiments/baseline.json): ${est.filled.join(', ')}.`);
     if (est.zero.length) console.log(`No score anywhere, counted 0 as the platform would: ${est.zero.join(', ')}.`);
+    console.log(`Not counted (in the composite, but ComputeSDK runs no schedule for them): ${PARKED.join(', ')}.`);
     for (const b of r.benches) if (GROUPS.startup.includes(b.name)) printPhases(b.name, b.phases);
   }
   return runs;

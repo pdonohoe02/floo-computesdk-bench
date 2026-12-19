@@ -18,20 +18,23 @@ The readout works from job logs, not artifacts, so it runs from a cloud session 
 
 ## The weights (ComputeSDK's, not ours)
 
-ComputeSDK's composite (`SANDBOX_BENCH_GROUPS`, `benchmarks/stealth/composite/provider-weekly-composite.ts`,
-same on computesdk/benchmarks master as of 2026-12-18) is five equal groups, each the plain mean of its benches.
-**A bench that ran without a floo row scores 0.** So one bench point is worth:
+ComputeSDK's composite (`SANDBOX_BENCH_GROUPS` and `aggregateWeek` in
+`benchmarks/stealth/composite/provider-weekly-composite.ts`, computesdk/benchmarks master as of 2026-12-18) is five
+equal groups. Each day, a group is the mean of the benches that **ran that day**: a bench that ran without a floo row
+scores 0, and a bench that didn't run is left out. The weekly rating is the mean of the daily ones.
 
-| group | benches | rating pts per bench pt | 100 ms is worth |
+Two benches in the composite have no schedule today, so they count for nobody: `burst-1k` (its cron is commented
+out, "Parked until release") and `tmp-filesystem` (no workflow in the repo). `lab.mjs` leaves them out (`PARKED`).
+When either gets a schedule, it counts from that day, and floo scores 0 on it unless it passes. So check
+`.computesdk/workflows/` upstream now and then.
+
+| group | benches that run | rating pts per bench pt | 100 ms is worth |
 |---|---|---|---|
-| startup | tti-burst100, oci-tti, **burst-1k** | 0.067 | burst: ~0.067 pts; OCI: ~0.11 pts |
-| compute | cpu, cpu-burst, dax, ci-capabilities | 0.050 | |
-| filesystem | fs-api, fs-io, rootfs, volumes, **tmp-filesystem** | 0.040 | |
-| state | snapshot, snapshot-fanout, filesystem-snapshot, fidelity, pause-resume | 0.040 | fidelity destroy: ~0.1 pts |
+| startup | tti-burst100 (09:00 UTC daily), oci-tti | 0.10 | burst: ~0.1 pts; OCI: ~0.17 pts |
+| compute | cpu, cpu-burst, dax, ci-capabilities | 0.05 | |
+| filesystem | fs-api, fs-io, rootfs, volumes | 0.05 | |
+| state | snapshot, snapshot-fanout, filesystem-snapshot, fidelity, pause-resume | 0.04 | fidelity destroy: ~0.1 pts |
 | reliability | soak, burst-survival, os-capabilities | 0.067 | |
-
-`floo-ci/rating.mjs` drops a missing bench from its group instead of scoring it 0, which reads several
-points high while burst-1k and tmp-filesystem have no floo score. Use the lab's number.
 
 ## Rules for a run that counts
 
