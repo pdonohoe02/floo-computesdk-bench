@@ -186,6 +186,47 @@ def o_output():
         c.terminate()
 
 
+TICKER = """
+import time, sys
+t0 = time.time()
+for i, s in enumerate([1, 2, 3, 5, 8, 12, 20, 30]):
+    print(f"tick {i} slept_before={s} at={time.time() - t0:.2f}", flush=True)
+    time.sleep(s)
+print(f"done at={time.time() - t0:.2f}", flush=True)
+"""
+
+
+def o_standby():
+    """A worker that only sleeps (a timer, no call or connection): does it ever wake?"""
+    T = "standby"
+    for label, opts in [("default", {"disk": "none"}), ("standby=False", {"disk": "none", "standby": False}), ("with_disk", {})]:
+        try:
+            w = floo.Sandbox.create("python3", "-c", TICKER, app=APP, timeout=400, tags=TAG, experimental_options=opts)
+        except Exception as e:  # noqa: BLE001
+            emit(T, f"{label}: create", "fail", f"{type(e).__name__}: {e}"); continue
+        lines = []; t0 = time.monotonic()
+        def pump():
+            buf = ""
+            for ch in w.stdout:
+                buf += ch
+                while "\n" in buf:
+                    l, buf = buf.split("\n", 1); lines.append((round(time.monotonic() - t0, 1), l))
+        th = threading.Thread(target=pump, daemon=True); th.start()
+        th.join(110)
+        before = list(lines)
+        done = any("done" in l for _, l in lines)
+        if not done:
+            t = time.monotonic()
+            try:
+                p = w.exec("true"); p.wait(); poke = f"exec into worker took {time.monotonic() - t:.2f}s"
+            except Exception as e:  # noqa: BLE001
+                poke = f"exec into worker failed: {type(e).__name__}: {e}"
+            th.join(60)
+        emit(T, f"{label}: sleeping worker wakes on its own timer", "ok" if done else "fail",
+             f"lines in first 110s (secs seen, line)={before}; " + ("" if done else f"then {poke}; after poke: {lines[len(before):]}"))
+        w.terminate()
+
+
 def o_restart():
     T = "restart_always"
     w = floo.Sandbox.create("sh", "-c", "date +%s.%N; sleep 2; exit 3", app=APP, timeout=120, tags=TAG,

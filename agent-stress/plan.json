@@ -1,2 +1,2 @@
 {"env": {"PARALLEL": "3"},
- "groups": [{"g": "w:hang_probe", "min": 14}]}
+ "groups": [{"g": "o:standby", "min": 15}]}
