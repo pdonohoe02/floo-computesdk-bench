@@ -40,9 +40,18 @@ def run_worker(tests, timeout=3600, env=None):
         return
     emit(name, "worker_create", "ok", w.object_id, secs=round(time.monotonic() - t, 2))
     out_lines = []
+    def lines_of(stream):
+        buf = ""
+        for chunk in stream:
+            buf += chunk
+            while "\n" in buf:
+                line, buf = buf.split("\n", 1)
+                yield line + "\n"
+        if buf:
+            yield buf
     def pump():
         try:
-            for line in w.stdout:
+            for line in lines_of(w.stdout):
                 out_lines.append(line)
                 if line.startswith("RESULT "):
                     try:
@@ -87,11 +96,13 @@ def o_worker_basics():
                             app=APP, timeout=600, tags=TAG, experimental_options={"disk": "none"})
     try:
         lat = []
-        it = iter(w.stdout)
+        it = iter(w.stdout); buf = ""
         for gap in [0, 0, 1, 5, 20, 60, 130]:
             time.sleep(gap)
             t = time.monotonic(); w.stdin.write(f"hi{gap}\n"); w.stdin.drain()
-            line = next(it)
+            while "\n" not in buf:
+                buf += next(it)
+            line, buf = buf.split("\n", 1)
             lat.append((gap, round(time.monotonic() - t, 3), line.strip()))
         bad = [x for x in lat if x[2] != f"echo:hi{x[0]}"]
         emit(T, "stdin_echo_after_idle_gaps", "ok" if not bad else "fail", lat)
@@ -129,6 +140,48 @@ def o_worker_basics():
     w = floo.Sandbox.create("sleep", "600", app=APP, timeout=120, tags=TAG, experimental_options={"disk": "none"})
     t = time.monotonic(); rc = w.terminate(wait=True)
     emit(T, "terminate_wait", "ok", f"rc={rc} poll={w.poll()}", secs=round(time.monotonic() - t, 2))
+
+
+def o_output():
+    """How much of a worker's / an exec's output arrives, stdout and stderr read at once."""
+    T = "output"
+    def both(proc):
+        got = {}
+        def rd(k, st):
+            try:
+                got[k] = st.read()
+            except Exception as e:  # noqa: BLE001
+                got[k] = f"<{type(e).__name__}: {e}>"
+        ths = [threading.Thread(target=rd, args=("o", proc.stdout)), threading.Thread(target=rd, args=("e", proc.stderr))]
+        [x.start() for x in ths]; [x.join(300) for x in ths]
+        return got.get("o", ""), got.get("e", "")
+    for mb in [1, 4, 5, 10, 20]:
+        n = mb * 1_000_000
+        cmd = f"echo start-err >&2; head -c {n} /dev/zero | tr '\\0' 'a'; echo; echo end-err >&2; exit 7"
+        t = time.monotonic()
+        w = floo.Sandbox.create("sh", "-c", cmd, app=APP, timeout=180, tags=TAG, experimental_options={"disk": "none"})
+        o, e = both(w); w.wait(raise_on_termination=False)
+        ok = len(o) == n + 1 and e == "start-err\nend-err\n" and w.returncode == 7
+        emit(T, f"worker_own_cmd_{mb}MB", "ok" if ok else "fail", f"stdout {len(o)}/{n+1} stderr={e[:80]!r} rc={w.returncode}", secs=round(time.monotonic() - t, 2))
+    # read only after it finished
+    w = floo.Sandbox.create("sh", "-c", "echo start-err >&2; head -c 3000000 /dev/zero | tr '\\0' 'a'; echo end-err >&2", app=APP, timeout=180, tags=TAG, experimental_options={"disk": "none"})
+    w.wait(raise_on_termination=False); time.sleep(2)
+    o, e = both(w)
+    emit(T, "worker_3MB_read_after_exit", "ok" if len(o) == 3_000_000 and "end-err" in e else "fail", f"stdout {len(o)} stderr={e[:80]!r}")
+    c = floo.Sandbox.create(app=APP, timeout=300, tags=TAG)
+    try:
+        for mb in [5, 20]:
+            n = mb * 1_000_000
+            t = time.monotonic()
+            p = c.exec("sh", "-c", f"echo start-err >&2; head -c {n} /dev/zero | tr '\\0' 'a'; echo end-err >&2; exit 5")
+            o, e = both(p); rc = p.wait()
+            emit(T, f"exec_{mb}MB", "ok" if len(o) == n and e == "start-err\nend-err\n" and rc == 5 else "fail", f"stdout {len(o)}/{n} stderr={e[:80]!r} rc={rc}", secs=round(time.monotonic() - t, 2))
+        p = c.exec("sh", "-c", "head -c 3000000 /dev/zero | tr '\\0' 'b'; echo end-err >&2")
+        rc = p.wait(); time.sleep(1)
+        o, e = both(p)
+        emit(T, "exec_3MB_read_after_exit", "ok" if len(o) == 3_000_000 and "end-err" in e else "rough", f"stdout {len(o)} stderr={e[:80]!r} (docs: output past 1 MiB waits in the machine)")
+    finally:
+        c.terminate()
 
 
 def o_restart():
