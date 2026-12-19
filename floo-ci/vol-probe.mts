@@ -8,7 +8,7 @@ const check = `cat ${dir}/marker.txt 2>&1; echo; ls ${dir}/small 2>/dev/null | w
 const now = () => performance.now();
 const cases = [
   { name: 'full-forced', files: 100, mb: 64, forced: true },
-  { name: 'files-200', files: 200, mb: 0, forced: false },
+  { name: 'seq-plus-20', files: 20, mb: 64, forced: true },
 ];
 for (const c of cases) {
   const volume = await compute.volume.create({ name: `vol-probe-${Date.now().toString(36)}` });
@@ -21,6 +21,13 @@ for (const c of cases) {
       try {
         const text = await a.getInstance().sandbox.filesystem.readText(`${dir}/marker.txt`);
         console.log(`${c.name}: forced commit via a file read took ${(now() - s).toFixed(0)} ms, read ${JSON.stringify(text)}`);
+        for (const at of [`${dir}/seq.bin`, `${dir}/small/f${c.files}`, `${dir}/small/f1`]) {
+          const t = now();
+          try { await a.getInstance().sandbox.filesystem.readBytes(at); console.log(`  read ${at}: ok in ${(now() - t).toFixed(0)} ms`); }
+          catch (e: any) { console.log(`  read ${at}: ${e?.name} ${e?.code ?? ''} ${e?.message ?? e} in ${(now() - t).toFixed(0)} ms`); }
+        }
+        const df = await a.runCommand(`df -h /tmp ${dir} / 2>&1; mount | grep -E 'bench-volume|fuse|overlay' ; ls -la ${dir} | head`);
+        console.log(df.stdout);
       } catch (e: any) { console.log(`${c.name}: forced read failed after ${(now() - s).toFixed(0)} ms: ${e?.message ?? e}`); }
     }
     if (c.forced) {
