@@ -8,7 +8,7 @@ const check = `cat ${dir}/marker.txt 2>&1; echo; ls ${dir}/small 2>/dev/null | w
 const now = () => performance.now();
 const cases = [
   { name: 'full-forced', files: 100, mb: 64, forced: true },
-  { name: 'seq-plus-20', files: 20, mb: 64, forced: true },
+
 ];
 for (const c of cases) {
   const volume = await compute.volume.create({ name: `vol-probe-${Date.now().toString(36)}` });
@@ -26,7 +26,7 @@ for (const c of cases) {
           try { await a.getInstance().sandbox.filesystem.readBytes(at); console.log(`  read ${at}: ok in ${(now() - t).toFixed(0)} ms`); }
           catch (e: any) { console.log(`  read ${at}: ${e?.name} ${e?.code ?? ''} ${e?.message ?? e} in ${(now() - t).toFixed(0)} ms`); }
         }
-        const df = await a.runCommand(`df -h /tmp ${dir} / 2>&1; mount | grep -E 'bench-volume|fuse|overlay' ; ls -la ${dir} | head`);
+        const df = await a.runCommand(`free -m; nproc; (dmesg 2>&1 | grep -i -E 'oom|killed|gcsfuse|fuse' | tail -8); ps -eo pid,rss,etimes,args 2>/dev/null | grep -i [g]csfuse | cut -c1-200; gcsfuse --version 2>&1 | head -1; ls -la /proc/*/exe 2>/dev/null | grep -c gcsfuse`);
         console.log(df.stdout);
       } catch (e: any) { console.log(`${c.name}: forced read failed after ${(now() - s).toFixed(0)} ms: ${e?.message ?? e}`); }
     }
