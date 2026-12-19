@@ -1,2 +1,13 @@
 {"env": {"PARALLEL": "3"},
- "groups": [{"g": "o:standby", "min": 15}]}
+ "groups": [
+  {"g": "w:ticker", "min": 10, "env": "HEARTBEAT=0"},
+  {"g": "w:ticker,w:ticker_conn", "min": 10, "env": "HEARTBEAT=1"},
+  {"g": "w:detached,w:lifecycle,w:hang_hunt", "min": 25, "env": ""},
+  {"g": "w:bulk", "min": 25, "env": ""},
+  {"g": "w:git", "min": 25, "env": ""},
+  {"g": "w:npm,w:pip", "min": 35, "env": ""},
+  {"g": "w:limits", "min": 25, "env": ""},
+  {"g": "w:tree_scale", "min": 45, "env": "TREE_FILES=60000"},
+  {"g": "w:churn", "min": 30, "env": "CHURN=40"},
+  {"g": "w:stress_mix", "min": 75, "env": "STRESS_MIN=45"}
+ ]}

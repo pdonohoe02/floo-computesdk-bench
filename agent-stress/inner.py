@@ -5,6 +5,20 @@ import hashlib, json, os, sys, threading, time, traceback, errno, fcntl, mmap, s
 from pathlib import Path
 import floo_sandbox as floo
 
+# A Lite worker that only sleeps is frozen and does not wake on its own timer (see the
+# "standby" outer test). Keep this worker busy enough not to count as idle, so the tests
+# measure the drive, not that. HEARTBEAT=0 turns it off.
+def _heartbeat():
+    while True:
+        end = time.perf_counter() + 0.003
+        while time.perf_counter() < end:
+            pass
+        time.sleep(0.007)
+
+
+if os.environ.get("HEARTBEAT", "1") == "1":
+    threading.Thread(target=_heartbeat, daemon=True).start()
+
 APP = floo.App.lookup(os.environ.get("STRESS_APP", "agent-stress"))
 DRIVE = "/project/src"
 CURRENT = {"test": "?"}
@@ -1004,6 +1018,29 @@ def t_hang_probe():
         step(f"kw={kw} exec 3 after idle", lambda: c.exec("cat", "b", workdir=DRIVE).stdout.read(), 120)
         step(f"kw={kw} terminate", lambda: c.terminate())
         step(f"kw={kw} drive read after terminate", lambda: (d / "b").read_text())
+
+
+def t_ticker():
+    """Sleeps of growing length inside the worker: each must end on time."""
+    t0 = time.time(); late = []
+    for s_ in [1, 2, 3, 5, 8, 12, 20]:
+        a = time.time(); time.sleep(s_); took = time.time() - a
+        if took > s_ + 1.5:
+            late.append((s_, round(took, 1)))
+    emit(f"sleeps_end_on_time (HEARTBEAT={os.environ.get('HEARTBEAT', '1')})", "ok" if not late else "fail", f"late (asked, took)={late}", secs=round(time.time() - t0, 1))
+
+
+def t_ticker_conn():
+    """Same sleeps while the worker holds an idle TCP connection open."""
+    import socket as so
+    c = so.create_connection(("example.com", 80), timeout=10)
+    t0 = time.time(); late = []
+    for s_ in [3, 5, 8]:
+        a = time.time(); time.sleep(s_); took = time.time() - a
+        if took > s_ + 1.5:
+            late.append((s_, round(took, 1)))
+    c.close()
+    emit("sleeps_with_idle_tcp_open", "ok" if not late else "fail", f"late={late}", secs=round(time.time() - t0, 1))
 
 
 TESTS = {k[2:]: v for k, v in globals().items() if k.startswith("t_")}

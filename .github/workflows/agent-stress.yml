@@ -38,4 +38,5 @@ jobs:
       - name: run
         run: |
           eval "$(jq -r '.env | to_entries[] | "export \(.key)=\(.value|@sh)"' agent-stress/plan.json)"
+          for kv in ${{ matrix.group.env }}; do export "$kv"; done
           cd agent-stress && WORKER_TIMEOUT=$(( ${{ matrix.group.min }} * 60 - 240 )) python -u outer.py "${{ matrix.group.g }}" 2>&1 | tee run.log

@@ -35,7 +35,8 @@ def run_worker(tests, timeout=3600, env=None):
     t = time.monotonic()
     try:
         w = floo.Sandbox.create("python3", "-c", INNER, *tests, app=APP, image=worker_image(), timeout=timeout,
-                                tags=TAG, env={"STRESS_APP": APPNAME, "PYTHONUNBUFFERED": "1", **(env or {})},
+                                tags=TAG, env={"STRESS_APP": APPNAME, "PYTHONUNBUFFERED": "1", **(env or {}),
+                                     **{k: os.environ[k] for k in ("HEARTBEAT", "TREE_FILES", "CHURN", "STRESS_MIN") if k in os.environ}},
                                 experimental_options={"disk": "none"})
     except Exception as e:  # noqa: BLE001
         emit(name, "worker_create", "fail", f"{type(e).__name__}: {e}")
