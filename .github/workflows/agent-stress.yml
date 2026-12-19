@@ -1,5 +1,5 @@
 # Stress test of agent computers (Lite worker + child VM) and the shared drive on prod.
-# Plan and knobs come from agent-stress/plan.env; each push to this branch runs it once.
+# agent-stress/plan.json lists groups; each group is its own job so one hang hides nothing.
 name: agent stress
 on:
   push:
@@ -7,12 +7,24 @@ on:
     paths: [agent-stress/**, .github/workflows/agent-stress.yml]
 permissions:
   contents: read
-concurrency:
-  group: agent-stress-${{ github.sha }}
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      groups: ${{ steps.p.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "groups=$(jq -c .groups agent-stress/plan.json)" >> "$GITHUB_OUTPUT"
   stress:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.groups) }}
     env:
       FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
@@ -24,11 +36,7 @@ jobs:
           python-version: '3.12'
       - run: pip install -q "floo-sandbox==0.5.2"
       - name: run
+        timeout-minutes: 330
         run: |
-          set -a; . agent-stress/plan.env; set +a
-          cd agent-stress && python -u outer.py "$PLAN" 2>&1 | tee run.log
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: agent-stress-${{ github.run_id }}
-          path: agent-stress/results/
+          eval "$(jq -r '.env | to_entries[] | "export \(.key)=\(.value|@sh)"' agent-stress/plan.json)"
+          cd agent-stress && python -u outer.py "${{ matrix.group }}" 2>&1 | tee run.log
