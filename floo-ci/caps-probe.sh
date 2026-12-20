@@ -38,12 +38,13 @@ os.chdir("/")
 sh("grep -c ' /srv ' /proc/self/mountinfo; findmnt -n -o FSTYPE /srv")
 # the docker preset's dockerd wrapper: from the machine's root, a private namespace whose root
 # is the sandbox's root pivoted onto, as images.py DOCKERD does
+sys.stdout.flush()
 pid = os.fork()
 if pid == 0:
-    os.fchdir(machine); os.chroot(".")
+    os.fchdir(machine); os.chroot("."); os.dup2(1, 2)
     inner = "umount -l /.floo-machine && rmdir /.floo-machine; unshare --user --map-root-user true; echo pivoted userns $?; head -1 /etc/os-release; ls /proc/self/root/tmp/stack.py"
     os.execvp("unshare", ["unshare", "--mount", "--propagation", "private", "--", "/bin/sh", "-c",
         'cd "$1" && mkdir -p .floo-machine && pivot_root . .floo-machine && exec /usr/sbin/chroot . /bin/sh -c "$0"', inner, root])
-os.waitpid(pid, 0)
+print("docker-style pivot exit", os.waitpid(pid, 0)[1])
 PY
 chroot /proc/1/root unshare --mount python3 /proc/$$/root/tmp/stack.py 2>&1
