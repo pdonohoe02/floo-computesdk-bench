@@ -3,7 +3,7 @@ name: floo guest probe
 on:
   push:
     branches: [claude/project-thread-x3vlbh]
-    paths: [floo-ci/guest-probe.*, floo-ci/thp-probe.mts, floo-ci/burst-cpu-probe.mts, .github/workflows/floo-guest-probe.yml]
+    paths: [floo-ci/guest-probe.*, floo-ci/thp-probe.mts, floo-ci/burst-cpu-probe.mts, floo-ci/touch-probe.mts, .github/workflows/floo-guest-probe.yml]
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
           pnpm -r --filter './packages/**' run build
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
         continue-on-error: true
-      - run: npx tsx floo-ci/burst-cpu-probe.mts 2>&1
+      - run: npx tsx floo-ci/touch-probe.mts 2>&1
         env:
           BENCH_SUITE: cpu-burst
       - if: always()
