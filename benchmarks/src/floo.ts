@@ -16,6 +16,7 @@
 import { defineProvider, escapeShellArg, resolveVolumeRef, isUnifiedVolumeMounts, withVolumeSettle } from '@computesdk/provider';
 import { FlooClient, NotFoundError, SandboxFilesystemNotFoundError } from 'floo-sandbox';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const DEFAULT_IMAGE = 'node:22'; // prebuilt on floo hosts (floo #5840); unlike slim it has openssl
 /** floo app names are unique across all of floo, not per org: a fixed name works for the first
@@ -156,9 +157,14 @@ function looksLikeImageId(source: string): boolean {
 
 /** floo-sandbox 0.4.0 has no `Image.build`: `sandboxes.create` takes the image and builds it. */
 async function loadImage(client: FlooClient, source: string | undefined): Promise<any> {
-  return source && looksLikeImageId(source)
-    ? client.images.fromId(source)
-    : client.images.fromRegistry(source ?? DEFAULT_IMAGE);
+  if (source && looksLikeImageId(source)) return client.images.fromId(source);
+  const image = client.images.fromRegistry(source ?? DEFAULT_IMAGE);
+  // Experiment: FLOO_DOCKER_DEFAULT=1 makes the default node:22 with floo's docker preset on it.
+  if (!source && process.env.FLOO_DOCKER_DEFAULT === '1') {
+    const steps = JSON.parse(readFileSync(new URL('../../floo-ci/docker-default.json', import.meta.url), 'utf8'));
+    return image.dockerfileCommands(steps);
+  }
+  return image;
 }
 
 const workdirs = new WeakMap<object, Promise<string>>();

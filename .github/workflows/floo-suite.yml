@@ -21,6 +21,10 @@ on:
         description: "FLOO_PERSISTENT for the adapter ('1' default)"
         required: false
         default: '1'
+      docker_default:
+        description: "'1': the default image is node:22 with floo's docker preset on it (experiment)"
+        required: false
+        default: ''
 
 concurrency:
   # A soak-only run holds a sandbox for hours, so it queues apart from the other benches.
@@ -36,6 +40,7 @@ env:
   FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
   FLOO_API_URL: https://api.getfloo.com
   FLOO_PERSISTENT: ${{ github.event.inputs.floo_persistent || '1' }}
+  FLOO_DOCKER_DEFAULT: ${{ github.event.inputs.docker_default || '' }}
 
 jobs:
   bench:
