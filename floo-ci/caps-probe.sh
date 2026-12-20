@@ -5,7 +5,7 @@ s as the agent runs commands today
 unshare --user --map-root-user true; echo "unshare -U from the sandbox root: exit $?"
 s from the machine root, which is the namespace root
 chroot /proc/1/root unshare --user --map-root-user true; echo "unshare -U from the machine root: exit $?"
-s the change: the sandbox root cloned onto / (rshared), entered with chroot .
+s 'the change: the sandbox root cloned onto / (rshared), entered with chroot .'
 cat > /tmp/stack.py <<'PY'
 import ctypes, os, subprocess, sys
 libc = ctypes.CDLL(None, use_errno=True)
