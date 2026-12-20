@@ -1,0 +1,28 @@
+# Diagnostic, read only: which call of sandboxes.list({}) answers 500 on prod (floo-ci/list-probe.mjs).
+name: floo list probe
+on:
+  push:
+    branches: [claude/project-thread-gee8qa]
+    paths: [floo-ci/list-probe.mjs, .github/workflows/floo-list-probe.yml]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+      FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+      FLOO_API_URL: https://api.getfloo.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+      - run: node floo-ci/list-probe.mjs
