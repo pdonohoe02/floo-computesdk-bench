@@ -1,2 +1,2 @@
 {"env": {"PARALLEL": "3"},
- "groups": [{"g": "o:docs_example_pinned_sdk", "min": 15, "env": ""}]}
+ "groups": [{"g": "w:posix+sqlite", "min": 15, "env": ""}]}
