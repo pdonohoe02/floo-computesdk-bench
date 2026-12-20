@@ -12,7 +12,7 @@ for (const [name, size] of sizes) {
   const sb: any = await floo(opts).sandbox.create({ ...size, timeout: 600_000 });
   try {
     await sb.filesystem.writeFile('/tmp/bench/cpu-burst-workload.js', work);
-    await sb.filesystem.writeFile('/tmp/bench/cpu-burst-stdout.js', out);
+    await sb.filesystem.writeFile('/tmp/bench/stdout.js', out);
     for (let i = 0; i < 3; i++) {
       const r = await sb.runCommand('cd /tmp/bench && BENCH_SUITE=cpu-burst CPU_BURST_PROVISIONED_CPU=1 CPU_BURST_PROVISIONED_MEMORY_MB=2048 node cpu-burst-workload.js 2>&1 | tail -1', { timeout: 120_000 });
       try {
