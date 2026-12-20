@@ -1,33 +1,44 @@
 #!/bin/bash
-# What the OS-capabilities bench warns on in a default floo sandbox, and why.
+# Does a sandbox get user namespaces once its root is its mount namespace's root, not a chroot?
 s() { printf '\n---- %s\n' "$*"; }
-s preflight warns and fails
-bash /root/docker-preflight.sh -v 2>&1
-s root and mounts
-id; uname -r; cat /proc/cmdline
-echo "root inode: $(stat -c %i /)  pid1 root: $(readlink /proc/1/root)"
-head -3 /proc/self/mountinfo; grep -E ' / | /sys | cgroup' /proc/self/mountinfo
-s user namespaces
-cat /proc/sys/user/max_user_namespaces 2>&1
-unshare --user --map-root-user true; echo "unshare -U exit $?"
-unshare --user true; echo "unshare -U (no map) exit $?"
-python3 - <<'PY' 2>&1
-import ctypes, os
+s as the agent runs commands today
+unshare --user --map-root-user true; echo "unshare -U from the sandbox root: exit $?"
+s from the machine root, which is the namespace root
+chroot /proc/1/root unshare --user --map-root-user true; echo "unshare -U from the machine root: exit $?"
+s the change: the sandbox root cloned onto / (rshared), entered with chroot .
+cat > /tmp/stack.py <<'PY'
+import ctypes, os, subprocess, sys
 libc = ctypes.CDLL(None, use_errno=True)
-r = libc.unshare(0x10000000)
-print("unshare(CLONE_NEWUSER)", r, os.strerror(ctypes.get_errno()) if r else "ok")
+def ok(r, what):
+    if r < 0:
+        e = ctypes.get_errno(); print(what, "failed:", os.strerror(e)); sys.exit(1)
+    return r
+root = next(l.split()[4] for l in open("/proc/self/mountinfo") if " - overlay overlay " in l)
+print("sandbox root on the machine:", root)
+machine = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+MS_REC, MS_SHARED, MS_PRIVATE = 0x4000, 1 << 20, 1 << 18
+ok(libc.mount(None, b"/", None, MS_REC | MS_PRIVATE, None), "make / rprivate")
+ok(libc.mount(None, root.encode(), None, MS_REC | MS_SHARED, None), "make root rshared")
+fd = ok(libc.syscall(428, -100, root.encode(), 1 | 0x8000 | 0x80000), "open_tree")  # CLONE|AT_RECURSIVE|CLOEXEC
+os.fchdir(fd)
+ok(libc.syscall(429, fd, b"", -100, b"/", 4), "move_mount")
+os.chroot("."); os.chdir("/")
+print("root now:", next(l.split()[4] + " " + l.split(" - ")[1].split()[0] for l in open("/proc/self/mountinfo") if l.split()[4] == "/"))
+def sh(cmd):
+    r = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True)
+    print(f"$ {cmd}\n{r.stdout}{r.stderr}exit {r.returncode}")
+sh("unshare --user --map-root-user true")
+sh("unshare --user --map-root-user --mount --pid --fork sh -c 'mount -t proc proc /proc && ps -e | wc -l'")
+sh("cat /etc/os-release | head -1; ls /tmp/stack.py; df -T / /tmp | tail -2")
+# a mount the agent makes from the machine's root, at the sandbox root's path there (volumes, /tmp resize)
+os.fchdir(machine)
+r = libc.mount(b"probe", (root.lstrip("/") + "/srv").encode(), b"tmpfs", 0, None)
+print("tmpfs at", root + "/srv", "from the machine root:", "ok" if r == 0 else os.strerror(ctypes.get_errno()))
+os.chdir("/")
+sh("grep -c ' /srv ' /proc/self/mountinfo; findmnt -n -o FSTYPE /srv")
+# a mount the sandbox makes is seen at the machine's path too
+sh("mkdir -p /mnt/p && mount -t tmpfs p2 /mnt/p && echo mounted")
+os.fchdir(machine)
+print("seen from the machine root:", os.path.ismount(root.lstrip("/") + "/mnt/p"))
 PY
-s cgroup
-stat -c '%A %U %n' /sys/fs/cgroup; [ -w /sys/fs/cgroup ] && echo "test -w: yes" || echo "test -w: no"
-cat /proc/self/cgroup; cat /sys/fs/cgroup/cgroup.controllers; cat /sys/fs/cgroup/cgroup.subtree_control
-mkdir /sys/fs/cgroup/probe-$$ && echo "mkdir ok" && rmdir /sys/fs/cgroup/probe-$$
-touch /sys/fs/cgroup/probe-file 2>&1
-s fuse
-ls -l /dev/fuse; command -v fuse-overlayfs fusermount3 fusermount
-cat /etc/os-release | head -2
-(apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fuse-overlayfs >/dev/null 2>&1) ; echo "apt install fuse-overlayfs exit $?"
-if command -v fuse-overlayfs >/dev/null; then
-  d=$(mktemp -d); mkdir -p $d/{l,u,w,m}; fuse-overlayfs -o lowerdir=$d/l,upperdir=$d/u,workdir=$d/w $d/m; echo "fuse-overlayfs mount exit $?"; umount $d/m 2>/dev/null
-fi
-s kvm
-grep -cE ' vmx | svm ' /proc/cpuinfo; ls -l /dev/kvm 2>&1
+chroot /proc/1/root unshare --mount python3 /proc/$$/root/tmp/stack.py 2>&1
