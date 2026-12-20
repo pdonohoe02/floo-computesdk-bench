@@ -1,0 +1,35 @@
+# Diagnostic: why the OS-capabilities bench warns in a default floo sandbox (floo-ci/caps-probe.*).
+name: floo caps probe
+on:
+  push:
+    branches: [claude/project-thread-gmdbtb]
+    paths: [floo-ci/caps-probe.*, .github/workflows/floo-caps-probe.yml]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: floo-caps-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+      FLOO_APP_NAME: computesdk-bench
+      FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+      FLOO_API_URL: https://api.getfloo.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+      - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - run: npx tsx floo-ci/caps-probe.mts 2>&1
+      - if: always()
+        run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt /tmp
