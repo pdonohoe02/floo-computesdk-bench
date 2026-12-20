@@ -493,7 +493,7 @@ new file mode 100644
 index 00000000..3064d5e2
 --- /dev/null
 +++ b/packages/floo/src/index.ts
-@@ -0,0 +1,428 @@
+@@ -0,0 +1,431 @@
 +/**
 + * floo provider for ComputeSDK, on floo's Node client (npm `floo-sandbox`).
 + *
@@ -619,6 +619,9 @@ index 00000000..3064d5e2
 +  };
 +  const shared: Shared = { _getClient: getClient, _getApp: getApp, _imageCache: new Map() };
 +  sharedByKey.set(key, shared);
++  // Made at once where a key is given: the client looks floo's hosts up as it is made, so a
++  // program's first sandboxes do not each wait on that lookup.
++  if (config.apiKey) getClient();
 +  return shared;
 +}
 +
