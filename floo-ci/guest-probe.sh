@@ -6,6 +6,18 @@ st() { awk '/^cpu /{print $2+$3, $4, $5, $9}' /proc/stat; }
 echo "FACT nproc=$N mem=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)M idle_driver=$(cat /sys/devices/system/cpu/cpuidle/current_driver 2>&1) governor=$(cat /sys/devices/system/cpu/cpuidle/current_governor_ro 2>&1)"
 echo "FACT haltpoll: $(for f in /sys/module/haltpoll/parameters/* /sys/module/cpuidle_haltpoll/parameters/*; do [ -r $f ] && printf '%s=%s ' $(basename $f) $(cat $f); done)"
 echo "FACT threads_per_core=$(lscpu 2>/dev/null | awk -F: '/Thread\(s\) per core/{print $2}' | xargs) siblings=$(cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list 2>&1)"
+echo "FACT cmdline=$(cat /proc/cmdline | tr ' ' '\n' | grep -v -E '^(ip|hybrid)=' | tr '\n' ' ')"
+echo "FACT kernel=$(uname -r) vuln: $(cd /sys/devices/system/cpu/vulnerabilities 2>/dev/null && for f in *; do printf '%s=[%s] ' $f "$(cat $f)"; done)"
+echo "FACT mounts: $(findmnt -no TARGET,FSTYPE,OPTIONS / ; findmnt -no TARGET,FSTYPE,OPTIONS /tmp; findmnt -no TARGET,FSTYPE,OPTIONS /root) | sched: $(for d in /sys/block/*/queue/scheduler; do printf '%s=%s ' $(echo $d | cut -d/ -f4) "$(cat $d)"; done)"
+python3 - <<'PY' 2>&1
+import os, time
+n=200000; s=time.perf_counter()
+for _ in range(n): os.getppid()
+print("SYSCALL getppid_ns=%.0f" % ((time.perf_counter()-s)/n*1e9))
+fd=os.open("/dev/zero", os.O_RDONLY); s=time.perf_counter()
+for _ in range(n): os.read(fd, 64)
+print("SYSCALL read64_zero_ns=%.0f" % ((time.perf_counter()-s)/n*1e9))
+PY
 echo "SPEED single=$(openssl speed -seconds 2 -bytes 1048576 -evp sha256 2>/dev/null | tail -1 | awk '{print $NF}')"
 a=($(st)); m=$(openssl speed -multi $N -seconds 3 -bytes 1048576 -evp sha256 2>/dev/null | tail -1 | awk '{print $NF}'); b=($(st))
 echo "SPEED multi$N=$m steal_ticks=$((b[3]-a[3])) idle_ticks=$((b[2]-a[2]))"
@@ -62,9 +74,10 @@ if n > 1:
 PY
 if [ "${FSIO:-1}" = 1 ]; then
   sed 's#/tmp/bench.db#/dev/shm/bench.db#' /root/fs-io-workload.js > /root/fs-io-shm.js
-  for mode in default large; do
-    for where in tmp shm; do
-      s=/root/fs-io-workload.js; [ $where = shm ] && s=/root/fs-io-shm.js
+  sed 's#/tmp/bench.db#/root/bench.db#' /root/fs-io-workload.js > /root/fs-io-root.js
+  for mode in default fsync; do
+    for where in tmp root shm; do
+      s=/root/fs-io-workload.js; [ $where = shm ] && s=/root/fs-io-shm.js; [ $where = root ] && s=/root/fs-io-root.js
       out=$(cd /root && BENCH_SUITE=fs-io BENCH_MODE=$mode node $s 2>&1 | tail -1)
       echo "FSIO mode=$mode where=$where $(echo "$out" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);const m=j.meta||{};const k=["sequentialInsertsMs","batchInsertsMs","rangeQueriesMs","likeQueriesMs","updatesMs","transactionInsertsMs","concurrentReadsMs"];console.log("total="+Math.round(j.metric.value)+" "+k.map(x=>x.replace("Ms","")+"="+Math.round(m[x]??j[x]??-1)).join(" "))}catch(e){console.log("unparsed "+d.slice(0,300))}})')"
     done

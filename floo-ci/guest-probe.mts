@@ -16,7 +16,7 @@ for (const [i, cpu] of sizes.entries()) {
     await sb.filesystem.writeFile('/root/fs-io-workload.js', fsio);
     await sb.filesystem.writeFile('/root/stdout.js', fsioOut);
     const t0 = Date.now();
-    const r = await sb.runCommand(`FSIO=${cpu === 1 ? 1 : 0} bash /root/guest-probe.sh 2>&1`, { timeout: 840_000 });
+    const r = await sb.runCommand(`FSIO=${cpu <= 2 ? 1 : 0} bash /root/guest-probe.sh 2>&1`, { timeout: 840_000 });
     console.log(`==== round ${i + 1} cpu=${cpu} ${sb.sandboxId} probe=${Date.now() - t0}ms\n${r.stdout}${r.stderr}`);
   } finally {
     await sb.destroy().catch((e: any) => console.log('destroy failed', e));
