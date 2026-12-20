@@ -19,12 +19,21 @@ s=$(now); du -skx ${root} >/dev/null; du1=$(ms $s)
 s=$(now); rm -rf ${root}; rm1=$(ms $s)
 echo "RUN root=${root} rc=$rc script_ms=$script files=$files du_ms=$du1 rm_ms=$rm1"
 `;
-const sb: any = await floo(opts).sandbox.create({ cpu: 8, memoryMiB: 16384, timeout: 900_000 });
-try {
-  await sb.runCommand(setup + facts, { timeout: 60_000 }).then((r: any) => console.log(r.stdout + r.stderr));
-  for (const root of ['/tmp/dax-a', '/dev/shm/dax-b', '/tmp/dax-c', '/dev/shm/dax-d']) {
-    const t = Date.now();
-    const r = await sb.runCommand(one(root), { timeout: 600_000 });
-    console.log(`==== ${root} client_ms=${Date.now() - t}\n${r.stdout}${r.stderr}`);
-  }
-} finally { await sb.destroy().catch(() => {}); }
+// A fresh machine's first touch of its memory against its second: the host fills each 2 MiB
+// as the guest first writes it, and a page the guest freed and takes again costs the host nothing.
+const touch = `
+now() { date +%s%N; }
+for i in 1 2 3; do s=$(now); head -c 4G /dev/zero > /tmp/touch; t=$(( ($(now) - s) / 1000000 )); rm -f /tmp/touch; echo "TOUCH round=$i write4g_ms=$t"; done
+`;
+for (const n of [1, 2]) {
+  const sb: any = await floo(opts).sandbox.create({ cpu: 8, memoryMiB: 16384, timeout: 900_000 });
+  try {
+    await sb.runCommand(setup + facts, { timeout: 60_000 }).then((r: any) => console.log(`#### machine ${n} ${sb.sandboxId}\n` + r.stdout + r.stderr));
+    const order = n === 1 ? ['/tmp/dax-a', '/tmp/dax-b'] : ['touch', '/tmp/dax-c', '/tmp/dax-d'];
+    for (const root of order) {
+      const t = Date.now();
+      const r = await sb.runCommand(root === 'touch' ? touch : one(root), { timeout: 600_000 });
+      console.log(`==== ${root} client_ms=${Date.now() - t}\n${r.stdout}${r.stderr}`);
+    }
+  } finally { await sb.destroy().catch(() => {}); }
+}
