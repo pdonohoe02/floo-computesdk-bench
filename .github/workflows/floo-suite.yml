@@ -197,7 +197,7 @@ jobs:
           export BURST_COUNT="${{ github.event.inputs.burst_count || '1000' }}"
           # The docker preset for ci-capabilities comes from the benchmarks patch (getCiSandboxOptions).
           set +e
-          NODE_OPTIONS="--import $GITHUB_WORKSPACE/bench/floo-ci/direct-probe.mjs" timeout "${{ matrix.minutes }}m" \
+          NODE_OPTIONS="--import $GITHUB_WORKSPACE/bench/floo-ci/direct-probe.mjs --import $GITHUB_WORKSPACE/bench/floo-ci/loop-probe.mjs" timeout "${{ matrix.minutes }}m" \
             npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
           echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
           set -e
