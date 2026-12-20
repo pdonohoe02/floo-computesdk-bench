@@ -75,7 +75,10 @@ jobs:
           # The rated Sandbox Soak: one sandbox checked every 60 s for a 300-minute shift (ComputeSDK
           # runs 355-minute shifts of a day-long epoch). Not in 'all': it holds a sandbox for 5 h.
           - { name: soak, file: benchmarks/stealth/sandbox/sandbox-soak.bench.ts, args: '--iterations 1', minutes: 320, job_minutes: 350, env: 'SOAK_SHIFT_MS=18000000 SOAK_EPOCH_MS=86400000 SOAK_CHECK_INTERVAL_MS=60000', opt_in: true }
-          - { name: os-capabilities, file: benchmarks/stealth/sandbox/os-capabilities.bench.ts, args: '--iterations 3', minutes: 25 }
+          # The submitted provider (submission/benchmarks-0001-add-floo-provider.patch) runs this
+          # bench on floo's docker preset, as ci-capabilities: on node:22 it has no iptables or
+          # dockerd and reads 86.8 where the rated run gets 97.6 (floo suite, 2026-12-18 vs 12-20).
+          - { name: os-capabilities, file: benchmarks/stealth/sandbox/os-capabilities.bench.ts, args: '--iterations 3', minutes: 25, preset: docker }
     steps:
       - name: Pick
         id: pick
@@ -99,6 +102,9 @@ jobs:
       - name: Record sandboxes before the run
         if: steps.pick.outputs.run == '1'
         run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - name: Door handshakes, idle
+        if: steps.pick.outputs.run == '1' && matrix.name == 'tti-burst100'
+        run: for n in 1 32 100 200; do for h in sandbox.getfloo.com sandbox.dev.getfloo.com api.getfloo.com; do node floo-ci/handshakes.mjs $h $n; done; done
       - name: Run ${{ matrix.name }}
         if: steps.pick.outputs.run == '1'
         run: |
