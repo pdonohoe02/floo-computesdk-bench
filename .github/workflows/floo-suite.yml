@@ -22,7 +22,7 @@ on:
         required: false
         default: '1'
       docker_default:
-        description: "'1': the default image is node:22 with floo's docker preset on it (experiment)"
+        description: "'0': the default image is bare node:22 (default: floo's default image, node:22 with Docker)"
         required: false
         default: ''
 

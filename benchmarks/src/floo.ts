@@ -172,8 +172,10 @@ function looksLikeImageId(source: string): boolean {
 async function loadImage(client: FlooClient, source: string | undefined): Promise<any> {
   if (source && looksLikeImageId(source)) return client.images.fromId(source);
   const image = client.images.fromRegistry(source ?? DEFAULT_IMAGE);
-  // Experiment: FLOO_DOCKER_DEFAULT=1 makes the default node:22 with floo's docker preset on it.
-  if (!source && process.env.FLOO_DOCKER_DEFAULT === '1') {
+  // The default is floo's own default image, node:22 with Docker, which every floo host builds
+  // before it takes sandboxes (floo v2026.12.20.5), as @computesdk/floo's default is.
+  // FLOO_DOCKER_DEFAULT=0 keeps bare node:22.
+  if (!source && process.env.FLOO_DOCKER_DEFAULT !== '0') {
     const steps = JSON.parse(readFileSync(new URL('../../floo-ci/docker-default.json', import.meta.url), 'utf8'));
     return image.dockerfileCommands(steps);
   }
