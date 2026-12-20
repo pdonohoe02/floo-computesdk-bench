@@ -1,2 +1,2 @@
 {"env": {"PARALLEL": "3"},
- "groups": [{"g": "w:posix+sqlite", "min": 15, "env": ""}]}
+ "groups": [{"g": "o:standby,w:ticker", "min": 15, "env": "HEARTBEAT=0"}]}
