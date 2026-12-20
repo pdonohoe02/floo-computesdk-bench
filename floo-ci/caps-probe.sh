@@ -2,8 +2,7 @@
 # What the OS-capabilities bench warns on in a default floo sandbox, and why.
 s() { printf '\n---- %s\n' "$*"; }
 s preflight warns and fails
-bash /root/docker-preflight.sh -v 2>&1 | grep -E '^(WARN|FAIL)|^ +' | head -40
-bash /root/docker-preflight.sh 2>&1 | tail -3
+bash /root/docker-preflight.sh -v 2>&1
 s root and mounts
 id; uname -r; cat /proc/cmdline
 echo "root inode: $(stat -c %i /)  pid1 root: $(readlink /proc/1/root)"

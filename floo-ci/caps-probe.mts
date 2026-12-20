@@ -1,4 +1,4 @@
-// OS caps probe: runs docker-preflight.sh and the checks behind its warns in default floo sandboxes.
+// OS caps probe: runs docker-preflight.sh and the checks behind its warns in a floo sandbox (FLOO_PRESET picks the preset, as the rated run uses docker).
 import { readFileSync } from 'node:fs';
 import { floo } from '../benchmarks/src/floo.ts';
 
