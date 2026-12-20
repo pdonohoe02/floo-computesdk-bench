@@ -9,6 +9,11 @@ permissions:
   contents: read
 jobs:
   probe:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        at: ['4 8', '8 8', '16 16']
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -26,6 +31,13 @@ jobs:
       - run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
+      - name: reads and parts at once
+        run: |
+          set -- ${{ matrix.at }}
+          for f in $(find node_modules -path '*floo-sandbox*/dist/remote.js'); do
+            sed -i -E "s/const READS_AT_ONCE = [0-9]+;/const READS_AT_ONCE = $1;/; s/const PARTS_AT_ONCE = [0-9]+;/const PARTS_AT_ONCE = $2;/" "$f"
+            grep -n "_AT_ONCE = " "$f"
+          done
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
       - run: npx tsx floo-ci/read-probe.mts 2>&1
       - if: always()
