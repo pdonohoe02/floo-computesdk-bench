@@ -1,0 +1,647 @@
+From 19d9c035f27e1188c3814a691229c4b94cb98983 Mon Sep 17 00:00:00 2001
+From: Patrick Donohoe <patrick@getfloo.com>
+Date: Tue, 15 Dec 2026 14:25:36 -0500
+Subject: [PATCH] feat(sandbox): add floo provider
+
+Registers @computesdk/floo in the sandbox, stealth and reliability
+provider lists and the workflow matrices, with floo's sizes, DAX and
+large-shape options, the docker preset for the CI- and OS-capabilities benches,
+pause-resume on a persistent sandbox, a 24 h soak lifetime, volumes
+mounted at create, and a pricing.json entry from floo's published rates.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .computesdk/workflows/stealth-oci-tti.yml     |  4 +
+ .../stealth-provider-weekly-composite.yml     |  1 +
+ .../stealth-sandbox-burst-survival.yml        |  1 +
+ .../stealth-sandbox-burst-tti-1k.yml          |  1 +
+ .../workflows/stealth-sandbox-reliability.yml |  2 +-
+ .../workflows/stealth-sandbox-rootfs.yml      |  2 +
+ .../stealth-sandbox-snapshot-fanout.yml       |  1 +
+ .../workflows/stealth-sandbox-volumes.yml     |  2 +
+ .github/workflows/daily-benchmarks.yml        |  4 +-
+ .github/workflows/sandbox-dax-benchmarks.yml  | 26 ++++--
+ .github/workflows/sandbox-tti-benchmarks.yml  | 25 ++++--
+ benchmarks/.env.example                       |  3 +
+ benchmarks/sandbox/dax.bench.ts               |  1 +
+ benchmarks/sandbox/providers.ts               |  6 ++
+ benchmarks/scripts/provider-vars.json         |  3 +
+ benchmarks/stealth/composite/providers.ts     |  1 +
+ benchmarks/stealth/sandbox/oci-tti.ts         |  2 +
+ .../stealth/sandbox/os-capabilities.bench.ts  | 14 ++-
+ benchmarks/stealth/sandbox/providers.ts       |  6 ++
+ .../stealth/sandbox/resource-options.ts       |  4 +
+ .../sandbox/sandbox-pause-resume.bench.ts     |  1 +
+ .../sandbox/sandbox-reliability.providers.ts  |  6 ++
+ benchmarks/stealth/sandbox/sandbox-soak.ts    |  2 +
+ benchmarks/stealth/sandbox/sizes.ts           |  8 ++
+ .../stealth/sandbox/volumes-adapters.ts       |  1 +
+ package.json                                  |  1 +
+ pricing.json                                  | 86 +++++++++++++++++++
+ 27 files changed, 190 insertions(+), 24 deletions(-)
+
+diff --git a/.computesdk/workflows/stealth-oci-tti.yml b/.computesdk/workflows/stealth-oci-tti.yml
+index 07d15acf..5ec6e374 100644
+--- a/.computesdk/workflows/stealth-oci-tti.yml
++++ b/.computesdk/workflows/stealth-oci-tti.yml
+@@ -86,6 +86,7 @@ jobs:
+           - sfcompute
+           - gravixlayer
+           - lumicage
++          - floo
+           - mosaic
+           - novita
+           - superserve
+@@ -138,6 +139,7 @@ jobs:
+             sfcompute) PROVIDER_KEYS='' ;;
+             gravixlayer) PROVIDER_KEYS='GRAVIXLAYER_API_KEY' ;;
+             lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
++            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
+             mosaic) PROVIDER_KEYS='MOSAIC_API_URL|MOSAIC_API_TOKEN' ;;
+             novita) PROVIDER_KEYS='NOVITA_API_KEY' ;;
+             superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
+@@ -294,6 +296,7 @@ jobs:
+           - codewire
+           - digitalocean
+           - lumicage
++          - floo
+           - tangle
+           - superserve
+           - luxor
+@@ -406,6 +409,7 @@ jobs:
+             codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
+             digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
+             lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
++            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
+             tangle) PROVIDER_KEYS='TANGLE_API_KEY' ;;
+             superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
+             luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
+diff --git a/.computesdk/workflows/stealth-provider-weekly-composite.yml b/.computesdk/workflows/stealth-provider-weekly-composite.yml
+index 54bad4d5..ea83ff5e 100644
+--- a/.computesdk/workflows/stealth-provider-weekly-composite.yml
++++ b/.computesdk/workflows/stealth-provider-weekly-composite.yml
+@@ -122,6 +122,7 @@ jobs:
+           - codewire
+           - digitalocean
+           - lumicage
++          - floo
+           - tangle
+           - superserve
+           - luxor
+diff --git a/.computesdk/workflows/stealth-sandbox-burst-survival.yml b/.computesdk/workflows/stealth-sandbox-burst-survival.yml
+index 92560f8e..8c3d4dc7 100644
+--- a/.computesdk/workflows/stealth-sandbox-burst-survival.yml
++++ b/.computesdk/workflows/stealth-sandbox-burst-survival.yml
+@@ -208,6 +208,7 @@ jobs:
+             codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
+             digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
+             lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
++            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
+             tangle) PROVIDER_KEYS='TANGLE_API_KEY' ;;
+             superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
+             luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
+diff --git a/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml b/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
+index b0e85218..08649e08 100644
+--- a/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
++++ b/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
+@@ -212,6 +212,7 @@ jobs:
+             codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
+             digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
+             lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
++            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
+             tangle) PROVIDER_KEYS='TANGLE_API_KEY' ;;
+             superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
+             luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
+diff --git a/.computesdk/workflows/stealth-sandbox-reliability.yml b/.computesdk/workflows/stealth-sandbox-reliability.yml
+index 3772bd86..6a1d0fd8 100644
+--- a/.computesdk/workflows/stealth-sandbox-reliability.yml
++++ b/.computesdk/workflows/stealth-sandbox-reliability.yml
+@@ -67,7 +67,7 @@ jobs:
+             curl -fsSL https://get.namespace.so/cloud/install.sh | sh || true
+           fi
+           if command -v nsc >/dev/null 2>&1; then
+-            . ./benchmarks/stealth/scripts/load-vault-secrets.sh '^(AGENT37_API_KEY|ARCHIL_API_KEY|ARCHIL_DISK_ID_SANDBOX|ARCHIL_REGION|ARKER_API_KEY|BEAM_TOKEN|BEAM_WORKSPACE_ID|BENCHMARKS_PLATFORM_API_KEY|BL_API_KEY|BL_WORKSPACE|BOAT_API_KEY|BOXLITE_API_KEY|AMBER_API_KEY|CODEWIRE_API_KEY|DIGITALOCEAN_ACCESS_TOKEN|LUMICAGE_API_KEY|BRIQ_API_KEY|BUDDY_PROJECT|BUDDY_TOKEN|BUDDY_WORKSPACE|CLOUDFLARE_SANDBOX_URL|CLOUD_RUN_SANDBOX_SECRET|CLOUD_RUN_SANDBOX_URL|COLLIMATE_API_KEY|CREATEOS_SANDBOX_API_KEY|DAYTONA_API_KEY|E2B_API_KEY|FREESTYLE_API_KEY|GMN_TOKEN|ISORUN_API_KEY|KOSA8_API_KEY|LIGHTNING_API_KEY|LITHOSBOX_API_KEY|MIOSA_API_KEY|MODAL_TOKEN_ID|MODAL_TOKEN_SECRET|MOSAIC_API_TOKEN|MOSAIC_API_URL|MSB_API_KEY|NORTHFLANK_PROJECT_ID|NORTHFLANK_TOKEN|NOVITA_API_KEY|NSC_TOKEN|OFFSTAGE_API_KEY|OPENCOMPUTER_API_KEY|OPENCOMPUTER_API_URL|PROMIGENCE_API_KEY|QUILT_API_KEY|QUILT_BASE_URL|RAILWAY_API_TOKEN|RAILWAY_ENVIRONMENT_ID|RUNLOOP_API_KEY|RUN_CLOUD_API_KEY|SAIL_API_KEY|SANDBOX0_TOKEN|SANDBOX_API_KEY|SPRITES_TOKEN|STYNE_API_KEY|GROUNDBOX_API_KEY|HEAVEN_API_KEY|ORBLE_API_KEY|PETHOST_TOKEN|KUBI_API_KEY|TANGLE_API_KEY|SUPERSERVE_API_KEY|TENKI_API_KEY|TENSORLAKE_API_KEY|UNO_API_KEY|UPSTASH_BOX_API_KEY|VERCEL_PROJECT_ID|VERCEL_TEAM_ID|VERCEL_TOKEN|CSB_API_KEY|GRAVIXLAYER_API_KEY)=' || true
++            . ./benchmarks/stealth/scripts/load-vault-secrets.sh '^(AGENT37_API_KEY|ARCHIL_API_KEY|ARCHIL_DISK_ID_SANDBOX|ARCHIL_REGION|ARKER_API_KEY|BEAM_TOKEN|BEAM_WORKSPACE_ID|BENCHMARKS_PLATFORM_API_KEY|BL_API_KEY|BL_WORKSPACE|BOAT_API_KEY|BOXLITE_API_KEY|AMBER_API_KEY|CODEWIRE_API_KEY|DIGITALOCEAN_ACCESS_TOKEN|LUMICAGE_API_KEY|FLOO_API_KEY|BRIQ_API_KEY|BUDDY_PROJECT|BUDDY_TOKEN|BUDDY_WORKSPACE|CLOUDFLARE_SANDBOX_URL|CLOUD_RUN_SANDBOX_SECRET|CLOUD_RUN_SANDBOX_URL|COLLIMATE_API_KEY|CREATEOS_SANDBOX_API_KEY|DAYTONA_API_KEY|E2B_API_KEY|FREESTYLE_API_KEY|GMN_TOKEN|ISORUN_API_KEY|KOSA8_API_KEY|LIGHTNING_API_KEY|LITHOSBOX_API_KEY|MIOSA_API_KEY|MODAL_TOKEN_ID|MODAL_TOKEN_SECRET|MOSAIC_API_TOKEN|MOSAIC_API_URL|MSB_API_KEY|NORTHFLANK_PROJECT_ID|NORTHFLANK_TOKEN|NOVITA_API_KEY|NSC_TOKEN|OFFSTAGE_API_KEY|OPENCOMPUTER_API_KEY|OPENCOMPUTER_API_URL|PROMIGENCE_API_KEY|QUILT_API_KEY|QUILT_BASE_URL|RAILWAY_API_TOKEN|RAILWAY_ENVIRONMENT_ID|RUNLOOP_API_KEY|RUN_CLOUD_API_KEY|SAIL_API_KEY|SANDBOX0_TOKEN|SANDBOX_API_KEY|SPRITES_TOKEN|STYNE_API_KEY|GROUNDBOX_API_KEY|HEAVEN_API_KEY|ORBLE_API_KEY|PETHOST_TOKEN|KUBI_API_KEY|TANGLE_API_KEY|SUPERSERVE_API_KEY|TENKI_API_KEY|TENSORLAKE_API_KEY|UNO_API_KEY|UPSTASH_BOX_API_KEY|VERCEL_PROJECT_ID|VERCEL_TEAM_ID|VERCEL_TOKEN|CSB_API_KEY|GRAVIXLAYER_API_KEY)=' || true
+             # . ./benchmarks/stealth/scripts/load-vault-secrets.sh '^(INSTABOX_API_KEY)=' || true
+             if [ -n "${ARCHIL_DISK_ID_SANDBOX:-}" ]; then export ARCHIL_DISK_ID="$ARCHIL_DISK_ID_SANDBOX"; fi
+           fi
+diff --git a/.computesdk/workflows/stealth-sandbox-rootfs.yml b/.computesdk/workflows/stealth-sandbox-rootfs.yml
+index be0d18dc..204747d2 100644
+--- a/.computesdk/workflows/stealth-sandbox-rootfs.yml
++++ b/.computesdk/workflows/stealth-sandbox-rootfs.yml
+@@ -117,6 +117,7 @@ jobs:
+           - codewire
+           - digitalocean
+           - lumicage
++          - floo
+           - tangle
+           - superserve
+           - luxor
+@@ -229,6 +230,7 @@ jobs:
+             codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
+             digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
+             lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
++            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
+             tangle) PROVIDER_KEYS='TANGLE_API_KEY' ;;
+             superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
+             luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
+diff --git a/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml b/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
+index 681d8bdc..ed521f19 100644
+--- a/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
++++ b/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
+@@ -216,6 +216,7 @@ jobs:
+             codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
+             digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
+             lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
++            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
+             tangle) PROVIDER_KEYS='TANGLE_API_KEY' ;;
+             superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
+             luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
+diff --git a/.computesdk/workflows/stealth-sandbox-volumes.yml b/.computesdk/workflows/stealth-sandbox-volumes.yml
+index 532ced1a..a6806277 100644
+--- a/.computesdk/workflows/stealth-sandbox-volumes.yml
++++ b/.computesdk/workflows/stealth-sandbox-volumes.yml
+@@ -120,6 +120,7 @@ jobs:
+           - codewire
+           - digitalocean
+           - lumicage
++          - floo
+           - tangle
+           - superserve
+           - luxor
+@@ -304,6 +305,7 @@ jobs:
+             codewire) PROVIDER_KEYS='CODEWIRE_API_KEY' ;;
+             digitalocean) PROVIDER_KEYS='DIGITALOCEAN_ACCESS_TOKEN' ;;
+             lumicage) PROVIDER_KEYS='LUMICAGE_API_KEY' ;;
++            floo) PROVIDER_KEYS='FLOO_API_KEY' ;;
+             tangle) PROVIDER_KEYS='TANGLE_API_KEY' ;;
+             superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY|SUPERSERVE_VOLUME_TEMPLATE_ID' ;;
+             luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
+diff --git a/.github/workflows/daily-benchmarks.yml b/.github/workflows/daily-benchmarks.yml
+index fdc55dc7..a62894a9 100644
+--- a/.github/workflows/daily-benchmarks.yml
++++ b/.github/workflows/daily-benchmarks.yml
+@@ -16,8 +16,8 @@ name: Daily Benchmarks
+ # computesdk:secrets=CLOUD_RUN_SANDBOX_SECRET, CLOUD_RUN_SANDBOX_URL, CODEWIRE_API_KEY, CODEWIRE_API_URL
+ # computesdk:secrets=CODEWIRE_ORGANIZATION_ID, CODEWIRE_ORG_ID, CODEWIRE_SERVER_URL, CONCENTRATE_AI_GATEWAY_API_KEY
+ # computesdk:secrets=CREATEOS_SANDBOX_API_KEY, CSB_API_KEY, DAYTONA_API_KEY, DIGITALOCEAN_ACCESS_TOKEN, E2B_API_KEY
+-# computesdk:secrets=FREESTYLE_API_KEY, GCS_BUCKET, GCS_CLIENT_EMAIL, GCS_PRIVATE_KEY, GCS_PROJECT_ID, GEMINI_API_KEY
+-# computesdk:secrets=GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY
++# computesdk:secrets=FLOO_API_KEY, FREESTYLE_API_KEY, GCS_BUCKET, GCS_CLIENT_EMAIL, GCS_PRIVATE_KEY, GCS_PROJECT_ID
++# computesdk:secrets=GEMINI_API_KEY, GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY
+ # computesdk:secrets=HYPERBROWSER_API_KEY, ISORUN_API_KEY, KERNEL_API_KEY, KIMI_API_KEY, KOSA8_API_KEY, KUBI_API_KEY
+ # computesdk:secrets=LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LLMAPI_API_KEY, LLM_GATEWAY_API_KEY, LUMICAGE_API_KEY
+ # computesdk:secrets=MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_ACCESS_KEY_ID, MOSAIC_API_TOKEN
+diff --git a/.github/workflows/sandbox-dax-benchmarks.yml b/.github/workflows/sandbox-dax-benchmarks.yml
+index 177400b1..ab49a5fc 100644
+--- a/.github/workflows/sandbox-dax-benchmarks.yml
++++ b/.github/workflows/sandbox-dax-benchmarks.yml
+@@ -8,15 +8,16 @@ name: Sandbox Dax Benchmark
+ # computesdk:secrets=BL_DAX_API_KEY, BL_DAX_WORKSPACE, BL_WORKSPACE, BOAT_API_KEY, BOXLITE_API_KEY, BRIQ_API_KEY
+ # computesdk:secrets=BUDDY_PROJECT, BUDDY_TOKEN, BUDDY_WORKSPACE, CLOUDFLARE_SANDBOX_URL, CLOUD_RUN_SANDBOX_SECRET
+ # computesdk:secrets=CLOUD_RUN_SANDBOX_URL, CODEWIRE_API_KEY, CREATEOS_SANDBOX_API_KEY, CSB_API_KEY, DAYTONA_API_KEY
+-# computesdk:secrets=DECLAW_API_KEY, DIGITALOCEAN_ACCESS_TOKEN, E2B_API_KEY, FREESTYLE_API_KEY, GMN_API_HOST, GMN_TOKEN
+-# computesdk:secrets=GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY
+-# computesdk:secrets=LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LUMICAGE_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID
+-# computesdk:secrets=MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY, NORTHFLANK_PROJECT_ID
+-# computesdk:secrets=NORTHFLANK_TOKEN, NOVITA_API_KEY, OFFSTAGE_API_KEY, OPENCOMPUTER_API_KEY, OPENCOMPUTER_API_URL
+-# computesdk:secrets=ORBLE_API_KEY, PETHOST_TOKEN, PROMIGENCE_API_KEY, RAILWAY_API_TOKEN, RAILWAY_ENVIRONMENT_ID
+-# computesdk:secrets=RUNLOOP_API_KEY, RUN_CLOUD_API_KEY, SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY, SPRITES_TOKEN
+-# computesdk:secrets=STYNE_API_KEY, SUPERSERVE_API_KEY, TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UNO_API_KEY
+-# computesdk:secrets=UPSTASH_BOX_API_KEY, VERCEL_PROJECT_ID, VERCEL_TEAM_ID, VERCEL_TOKEN
++# computesdk:secrets=DECLAW_API_KEY, DIGITALOCEAN_ACCESS_TOKEN, E2B_API_KEY, FLOO_API_KEY, FREESTYLE_API_KEY
++# computesdk:secrets=GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY, HEAVEN_API_KEY, ISORUN_API_KEY
++# computesdk:secrets=KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LUMICAGE_API_KEY, MIOSA_API_KEY
++# computesdk:secrets=MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY
++# computesdk:secrets=NORTHFLANK_PROJECT_ID, NORTHFLANK_TOKEN, NOVITA_API_KEY, OFFSTAGE_API_KEY, OPENCOMPUTER_API_KEY
++# computesdk:secrets=OPENCOMPUTER_API_URL, ORBLE_API_KEY, PETHOST_TOKEN, PROMIGENCE_API_KEY, RAILWAY_API_TOKEN
++# computesdk:secrets=RAILWAY_ENVIRONMENT_ID, RUNLOOP_API_KEY, RUN_CLOUD_API_KEY, SAIL_API_KEY, SANDBOX0_TOKEN
++# computesdk:secrets=SANDBOX_API_KEY, SPRITES_TOKEN, STYNE_API_KEY, SUPERSERVE_API_KEY, TANGLE_API_KEY, TENKI_API_KEY
++# computesdk:secrets=TENSORLAKE_API_KEY, UNO_API_KEY, UPSTASH_BOX_API_KEY, VERCEL_PROJECT_ID, VERCEL_TEAM_ID
++# computesdk:secrets=VERCEL_TOKEN
+ 
+ on:
+   push:
+@@ -142,6 +143,7 @@ jobs:
+             codewire
+             digitalocean
+             lumicage
++            floo
+             tangle
+             superserve
+             luxor
+@@ -377,6 +379,12 @@ jobs:
+             . benchmarks/scripts/load-vault-secrets.sh '^(LUMICAGE_API_KEY)'
+           fi
+ 
++          # floo's credential is loaded only in its own leg, not through the
++          # shared allowlist above.
++          if [ "${{ matrix.provider }}" = "floo" ]; then
++            . benchmarks/scripts/load-vault-secrets.sh '^(FLOO_API_KEY)'
++          fi
++
+           # tangle's credential is loaded only in its own leg, not through the
+           # shared allowlist above.
+           if [ "${{ matrix.provider }}" = "tangle" ]; then
+diff --git a/.github/workflows/sandbox-tti-benchmarks.yml b/.github/workflows/sandbox-tti-benchmarks.yml
+index bba1ab0e..d15558c3 100644
+--- a/.github/workflows/sandbox-tti-benchmarks.yml
++++ b/.github/workflows/sandbox-tti-benchmarks.yml
+@@ -8,15 +8,15 @@ name: Sandbox TTI Benchmark
+ # computesdk:secrets=BOAT_API_KEY, BOXLITE_API_KEY, BRIQ_API_KEY, BUDDY_PROJECT, BUDDY_TOKEN, BUDDY_WORKSPACE
+ # computesdk:secrets=CLOUDFLARE_SANDBOX_URL, CLOUD_RUN_SANDBOX_SECRET, CLOUD_RUN_SANDBOX_URL, CODEWIRE_API_KEY
+ # computesdk:secrets=CREATEOS_SANDBOX_API_KEY, CSB_API_KEY, DAYTONA_API_KEY, DECLAW_API_KEY, DIGITALOCEAN_ACCESS_TOKEN
+-# computesdk:secrets=E2B_API_KEY, FREESTYLE_API_KEY, GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY, GROUNDBOX_API_KEY
+-# computesdk:secrets=HEAVEN_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY, LITHOSBOX_API_KEY
+-# computesdk:secrets=LUMICAGE_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_API_TOKEN
+-# computesdk:secrets=MOSAIC_API_URL, MSB_API_KEY, NORTHFLANK_PROJECT_ID, NORTHFLANK_TOKEN, NOVITA_API_KEY
+-# computesdk:secrets=OFFSTAGE_API_KEY, OPENCOMPUTER_API_KEY, OPENCOMPUTER_API_URL, ORBLE_API_KEY, PETHOST_TOKEN
+-# computesdk:secrets=PROMIGENCE_API_KEY, RAILWAY_API_TOKEN, RAILWAY_ENVIRONMENT_ID, RUNLOOP_API_KEY, RUN_CLOUD_API_KEY
+-# computesdk:secrets=SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY, SPRITES_TOKEN, STYNE_API_KEY, SUPERSERVE_API_KEY
+-# computesdk:secrets=TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UNO_API_KEY, UPSTASH_BOX_API_KEY
+-# computesdk:secrets=VERCEL_PROJECT_ID, VERCEL_TEAM_ID, VERCEL_TOKEN
++# computesdk:secrets=E2B_API_KEY, FLOO_API_KEY, FREESTYLE_API_KEY, GMN_API_HOST, GMN_TOKEN, GRAVIXLAYER_API_KEY
++# computesdk:secrets=GROUNDBOX_API_KEY, HEAVEN_API_KEY, ISORUN_API_KEY, KOSA8_API_KEY, KUBI_API_KEY, LIGHTNING_API_KEY
++# computesdk:secrets=LITHOSBOX_API_KEY, LUMICAGE_API_KEY, MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET
++# computesdk:secrets=MOSAIC_API_TOKEN, MOSAIC_API_URL, MSB_API_KEY, NORTHFLANK_PROJECT_ID, NORTHFLANK_TOKEN
++# computesdk:secrets=NOVITA_API_KEY, OFFSTAGE_API_KEY, OPENCOMPUTER_API_KEY, OPENCOMPUTER_API_URL, ORBLE_API_KEY
++# computesdk:secrets=PETHOST_TOKEN, PROMIGENCE_API_KEY, RAILWAY_API_TOKEN, RAILWAY_ENVIRONMENT_ID, RUNLOOP_API_KEY
++# computesdk:secrets=RUN_CLOUD_API_KEY, SAIL_API_KEY, SANDBOX0_TOKEN, SANDBOX_API_KEY, SPRITES_TOKEN, STYNE_API_KEY
++# computesdk:secrets=SUPERSERVE_API_KEY, TANGLE_API_KEY, TENKI_API_KEY, TENSORLAKE_API_KEY, UNO_API_KEY
++# computesdk:secrets=UPSTASH_BOX_API_KEY, VERCEL_PROJECT_ID, VERCEL_TEAM_ID, VERCEL_TOKEN
+ 
+ on:
+   push:
+@@ -145,6 +145,7 @@ jobs:
+             codewire
+             digitalocean
+             lumicage
++            floo
+             tangle
+             superserve
+             luxor
+@@ -333,6 +334,12 @@ jobs:
+             . benchmarks/scripts/load-vault-secrets.sh '^(LUMICAGE_API_KEY)'
+           fi
+ 
++          # floo's credential is loaded only in its own leg, not through the
++          # shared allowlist above.
++          if [ "${{ matrix.provider }}" = "floo" ]; then
++            . benchmarks/scripts/load-vault-secrets.sh '^(FLOO_API_KEY)'
++          fi
++
+           # tangle's credential is loaded only in its own leg, not through the
+           # shared allowlist above.
+           if [ "${{ matrix.provider }}" = "tangle" ]; then
+diff --git a/benchmarks/.env.example b/benchmarks/.env.example
+index 1babe4fd..8f08ef6a 100644
+--- a/benchmarks/.env.example
++++ b/benchmarks/.env.example
+@@ -242,6 +242,9 @@ DIGITALOCEAN_ACCESS_TOKEN=your_digitalocean_access_token
+ ######### LUMICAGE ########
+ LUMICAGE_API_KEY=your_lumicage_api_key
+ 
++######### FLOO ########
++FLOO_API_KEY=your_floo_api_key
++
+ ######### TANGLE ########
+ TANGLE_API_KEY=your_tangle_api_key
+ 
+diff --git a/benchmarks/sandbox/dax.bench.ts b/benchmarks/sandbox/dax.bench.ts
+index 4418d560..929776c5 100644
+--- a/benchmarks/sandbox/dax.bench.ts
++++ b/benchmarks/sandbox/dax.bench.ts
+@@ -254,6 +254,7 @@ const DAX_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
+   // Railway sizes via `resources` on create(); matches the 8 vCPU / 16 GiB
+   // DAX shape used in the stealth suite.
+   railway:      { resources: { cpu: 8, memoryGB: 16 } },
++  floo:         { cpu: 8, memoryMiB: 16384, timeout: 900_000 }, // floo xlarge: 8 vCPU / 16 GiB / 32 GiB disk
+ };
+ 
+ // Provider-factory overrides for settings the SDK reads only from provider
+diff --git a/benchmarks/sandbox/providers.ts b/benchmarks/sandbox/providers.ts
+index 92c42bca..7e8648ff 100644
+--- a/benchmarks/sandbox/providers.ts
++++ b/benchmarks/sandbox/providers.ts
+@@ -49,6 +49,7 @@ import { amber } from '@computesdk/amber';
+ import { codewire } from '@computesdk/codewire';
+ import { digitalocean } from '@computesdk/digitalocean';
+ import { lumicage } from '@computesdk/lumicage';
++import { floo } from '@computesdk/floo';
+ import { tangle } from '@computesdk/tangle';
+ import { superserve } from '@computesdk/superserve';
+ import { tenki } from '@computesdk/tenki';
+@@ -407,6 +408,11 @@ export const providers: ProviderConfig[] = [
+     requiredEnvVars: ['LUMICAGE_API_KEY'],
+     createCompute: () => lumicage({ apiKey: process.env.LUMICAGE_API_KEY! }),
+   },
++  {
++    name: 'floo',
++    requiredEnvVars: ['FLOO_API_KEY'],
++    createCompute: () => floo({ apiKey: process.env.FLOO_API_KEY! }),
++  },
+   {
+     name: 'tangle',
+     requiredEnvVars: ['TANGLE_API_KEY'],
+diff --git a/benchmarks/scripts/provider-vars.json b/benchmarks/scripts/provider-vars.json
+index 7398d6b8..cbe9bdc3 100644
+--- a/benchmarks/scripts/provider-vars.json
++++ b/benchmarks/scripts/provider-vars.json
+@@ -157,6 +157,9 @@
+     "lumicage": [
+       "LUMICAGE_API_KEY"
+     ],
++    "floo": [
++      "FLOO_API_KEY"
++    ],
+     "tangle": [
+       "TANGLE_API_KEY"
+     ],
+diff --git a/benchmarks/stealth/composite/providers.ts b/benchmarks/stealth/composite/providers.ts
+index 9116f7cd..d8eb80e5 100644
+--- a/benchmarks/stealth/composite/providers.ts
++++ b/benchmarks/stealth/composite/providers.ts
+@@ -63,6 +63,7 @@ const SANDBOX_PROVIDERS = [
+   'codewire',
+   'digitalocean',
+   'lumicage',
++  'floo',
+   'tangle',
+   'superserve',
+   'luxor',
+diff --git a/benchmarks/stealth/sandbox/oci-tti.ts b/benchmarks/stealth/sandbox/oci-tti.ts
+index 0f0ccb0f..a11abd8c 100644
+--- a/benchmarks/stealth/sandbox/oci-tti.ts
++++ b/benchmarks/stealth/sandbox/oci-tti.ts
+@@ -139,6 +139,8 @@ export const OCI_PARTICIPANTS: Record<string, OciParticipantSpec> = {
+   lithosbox: { mechanism: 'image', resolve: image() },
+   microsandbox: { mechanism: 'image', resolve: image() },
+   miosa: { mechanism: 'image', resolve: image() },
++  // floo's create() builds an OCI `image` ref server-side and caches it.
++  floo: { mechanism: 'image', resolve: image() },
+   // modal resolves templateId → images.fromRegistry (built + cached server-side).
+   modal: {
+     mechanism: 'image',
+diff --git a/benchmarks/stealth/sandbox/os-capabilities.bench.ts b/benchmarks/stealth/sandbox/os-capabilities.bench.ts
+index 308e7d29..9af16791 100644
+--- a/benchmarks/stealth/sandbox/os-capabilities.bench.ts
++++ b/benchmarks/stealth/sandbox/os-capabilities.bench.ts
+@@ -135,9 +135,17 @@ const rootCompute: Record<string, () => unknown> = {
+   amber: () => amberCompute({ user: 'root' }),
+ };
+ 
+-const participants: ProviderConfig[] = providers.map((p) =>
+-  rootCompute[p.name] ? { ...p, createCompute: rootCompute[p.name] } : p,
+-);
++// floo starts Docker only in a sandbox made from its docker preset, as in the
++// CI-capabilities bench (LithosBox likewise runs its Docker microVM image here).
++const PROVIDER_OPTIONS: Record<string, Record<string, unknown>> = {
++  floo: { preset: 'docker' },
++};
++
++const participants: ProviderConfig[] = providers.map((p) => {
++  const withRoot = rootCompute[p.name] ? { ...p, createCompute: rootCompute[p.name] } : p;
++  const extra = PROVIDER_OPTIONS[p.name];
++  return extra ? { ...withRoot, sandboxOptions: { ...(withRoot.sandboxOptions ?? {}), ...extra } } : withRoot;
++});
+ 
+ export const config = defineBenchmarkConfig({
+   benchmarkSlug: process.env.BENCHMARK_SLUG ?? 'os-capabilities',
+diff --git a/benchmarks/stealth/sandbox/providers.ts b/benchmarks/stealth/sandbox/providers.ts
+index e6921f3f..d8bd77a6 100644
+--- a/benchmarks/stealth/sandbox/providers.ts
++++ b/benchmarks/stealth/sandbox/providers.ts
+@@ -49,6 +49,7 @@ import { amber } from '@computesdk/amber';
+ import { codewire } from '@computesdk/codewire';
+ import { digitalocean } from '@computesdk/digitalocean';
+ import { lumicage } from '@computesdk/lumicage';
++import { floo } from '@computesdk/floo';
+ import { tangle } from '@computesdk/tangle';
+ import { superserve } from '@computesdk/superserve';
+ import { tenki } from '@computesdk/tenki';
+@@ -434,6 +435,11 @@ export const providers: ProviderConfig[] = [
+     requiredEnvVars: ['LUMICAGE_API_KEY'],
+     createCompute: () => lumicage({ apiKey: process.env.LUMICAGE_API_KEY! }),
+   },
++  {
++    name: 'floo',
++    requiredEnvVars: ['FLOO_API_KEY'],
++    createCompute: () => floo({ apiKey: process.env.FLOO_API_KEY! }),
++  },
+   {
+     name: 'tangle',
+     requiredEnvVars: ['TANGLE_API_KEY'],
+diff --git a/benchmarks/stealth/sandbox/resource-options.ts b/benchmarks/stealth/sandbox/resource-options.ts
+index 705bfce2..dce93009 100644
+--- a/benchmarks/stealth/sandbox/resource-options.ts
++++ b/benchmarks/stealth/sandbox/resource-options.ts
+@@ -25,6 +25,7 @@ export const LARGE_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
+   archil:       { vcpus: 8, memoryMiB: 16384 },
+   arker:        { templateId: 'ubuntu-full-8' },           // 8 vCPU / 16 GiB golden
+   modal:        { ...PROVIDER_SIZE_OPTIONS.modal.xlarge },  // 8 vCPU / 16 GiB, reserved
++  floo:         { ...PROVIDER_SIZE_OPTIONS.floo.xlarge },   // floo xlarge: 8 vCPU / 16 GiB
+   luxor:        { cpuCores: 8, memoryMb: 16384, diskSizeGb: 20 }, // default disk cannot hold the OpenCode install
+   tensorlake:   { cpus: 8, memoryMb: 16000 },               // per-sandbox RAM cap is 16000 MB
+   isorun:       { vcpus: 8, memMiB: 16384 },
+@@ -136,6 +137,9 @@ export function getCiSandboxOptions(
+     options.templateId = SUPERSERVE_CI_TEMPLATE_ID;
+     options.autoDeleteSeconds = 0;
+   }
++  // floo starts Docker only in a sandbox made from its docker preset. The deadline box uses it
++  // too: a preset sandbox ends at its timeout, where a persistent one lives a day.
++  if (provider === 'floo') options.preset = 'docker';
+   if (provider === 'sandbox0') {
+     options.ttl = Math.ceil(timeoutMs / 1000);
+     options.hardTtl = options.ttl;
+diff --git a/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts b/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
+index c6ced36f..e76d4aa7 100644
+--- a/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
++++ b/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
+@@ -77,6 +77,7 @@ function pauseParticipant(p: ProviderConfig): ProviderConfig {
+   if (p.name === 'upstash') opts.ephemeral = false;
+   if (p.name === 'tensorlake') opts.name ??= `bench-pause-${newRunId()}`;
+   if (p.name === 'miosa') opts.runtime = 'firecracker';
++  if (p.name === 'floo') opts.persistent = true; // floo pauses only persistent sandboxes
+   return { ...p, sandboxOptions: opts };
+ }
+ 
+diff --git a/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts b/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
+index 5dff15b6..1fa17aad 100644
+--- a/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
++++ b/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
+@@ -48,6 +48,7 @@ import { amber } from '@computesdk/amber';
+ import { codewire } from '@computesdk/codewire';
+ import { digitalocean } from '@computesdk/digitalocean';
+ import { lumicage } from '@computesdk/lumicage';
++import { floo } from '@computesdk/floo';
+ import { tangle } from '@computesdk/tangle';
+ import { superserve } from '@computesdk/superserve';
+ import { tenki } from '@computesdk/tenki';
+@@ -369,6 +370,11 @@ export const providers: ProviderConfig[] = [
+     requiredEnvVars: ['LUMICAGE_API_KEY'],
+     createCompute: () => lumicage({ apiKey: process.env.LUMICAGE_API_KEY! }),
+   },
++  {
++    name: 'floo',
++    requiredEnvVars: ['FLOO_API_KEY'],
++    createCompute: () => floo({ apiKey: process.env.FLOO_API_KEY! }),
++  },
+   {
+     name: 'tangle',
+     requiredEnvVars: ['TANGLE_API_KEY'],
+diff --git a/benchmarks/stealth/sandbox/sandbox-soak.ts b/benchmarks/stealth/sandbox/sandbox-soak.ts
+index e5835ff1..4ccaad52 100644
+--- a/benchmarks/stealth/sandbox/sandbox-soak.ts
++++ b/benchmarks/stealth/sandbox/sandbox-soak.ts
+@@ -96,6 +96,8 @@ export const SOAK_MAX_LIFETIME_MS: Record<string, number> = {
+   superserve: 7 * 24 * 3_600_000,
+   miosa: 24 * 3_600_000,
+   'run-cloud': 24 * 3_600_000,
++  // floo: 24 hours at most.
++  floo: 24 * 3_600_000,
+   // Offstage default lifetime is 15 minutes; max is 24 hours.
+   offstage: 24 * 3_600_000,
+ };
+diff --git a/benchmarks/stealth/sandbox/sizes.ts b/benchmarks/stealth/sandbox/sizes.ts
+index 00f7c382..ccf47020 100644
+--- a/benchmarks/stealth/sandbox/sizes.ts
++++ b/benchmarks/stealth/sandbox/sizes.ts
+@@ -50,6 +50,14 @@ const allTiers = (
+  *   sandbox creation time; they run whatever their baseOptions provision.
+  */
+ export const PROVIDER_SIZE_OPTIONS: Record<string, Partial<Record<MarketSize, Record<string, any> | null>>> = {
++  // floo's sizes are fixed at 1/0.5, 2/2, 4/4 and 8/16 (vCPU/GiB); a request runs on the smallest
++  // that holds it, so small runs on 2/2, medium on 4/4, large and xlarge on 8/16.
++  floo: {
++    small: { cpu: 2, memoryMiB: 2048 },
++    medium: { cpu: 4, memoryMiB: 4096 },
++    large: { cpu: 8, memoryMiB: 16384 },
++    xlarge: { cpu: 8, memoryMiB: 16384 },
++  },
+   // --- raw cpu/memory parameters: all four tiers ---
+   'run-cloud': allTiers((c, m) => ({ cpu: c, memory: m })),
+   // Modal's VM runtime gives the guest one vCPU per core of cpuLimit. Request
+diff --git a/benchmarks/stealth/sandbox/volumes-adapters.ts b/benchmarks/stealth/sandbox/volumes-adapters.ts
+index e6a1045b..bd8f2bba 100644
+--- a/benchmarks/stealth/sandbox/volumes-adapters.ts
++++ b/benchmarks/stealth/sandbox/volumes-adapters.ts
+@@ -148,6 +148,7 @@ const CREATE_MOUNT_PROVIDERS: Array<Pick<VolumeAdapter, 'provider' | 'storageCla
+   { provider: 'arker', storageClass: 'object' },        // shared filesystem on object storage
+   { provider: 'daytona', storageClass: 'object' },      // S3-backed fuse mount
+   { provider: 'e2b', storageClass: 'object' },
++  { provider: 'floo', storageClass: 'unknown' },       // volumes mounted at create
+   { provider: 'modal', storageClass: 'unknown' },
+   { provider: 'beam', storageClass: 'object' },
+   { provider: 'blaxel', storageClass: 'unknown' },
+diff --git a/package.json b/package.json
+index 2410e2ca..aa6c0769 100644
+--- a/package.json
++++ b/package.json
+@@ -224,6 +224,7 @@
+     "@computesdk/daytona": "^1.7.85",
+     "@computesdk/digitalocean": "^1.0.6",
+     "@computesdk/e2b": "^1.7.97",
++    "@computesdk/floo": "^1.0.0",
+     "@computesdk/freestyle": "^0.2.44",
+     "@computesdk/gcp": "^0.1.34",
+     "@computesdk/givemeanode": "^1.2.38",
+diff --git a/pricing.json b/pricing.json
+index 90a8dfe9..77518e9e 100644
+--- a/pricing.json
++++ b/pricing.json
+@@ -684,6 +684,92 @@
+       "free_credits": 5,
+       "isolation": "sandbox_or_vm",
+       "notes": "Prepaid balance, no plan fee. Rates published at https://www.agent37.com/pricing."
++    },
++    {
++      "id": "floo",
++      "benchmark": {
++        "score": null,
++        "success_rate": null,
++        "status": "pending",
++        "cold_start_ms": null
++      },
++      "pricing": {
++        "model": "per_second",
++        "cpu": {
++          "rate": 1.25e-05,
++          "unit": "vCPU-sec",
++          "billing": "used_with_floor",
++          "confidence": "exact",
++          "notes": "0.045 credits ($0.045) per vCPU-hour, per second, while a machine is attached. CPU is what the machine used, with a floor of what is held for it (0.25 vCPU small, 0.5 medium, 1 large). File calls need no machine and bill no compute."
++        },
++        "memory": {
++          "rate": 4.167e-06,
++          "unit": "GiB-sec",
++          "bundled_with_cpu": false,
++          "confidence": "exact",
++          "notes": "0.015 credits ($0.015) per GiB-hour, per second. A persistent sandbox on standby pays memory only."
++        },
++        "storage": {
++          "included_gb": null,
++          "overage_rate": null,
++          "overage_unit": null,
++          "confidence": "unknown",
++          "notes": "Paused sandboxes and workspace files bill at floo's storage rate."
++        },
++        "egress": {
++          "rate": null,
++          "free_gb_per_month": null,
++          "confidence": "unknown"
++        },
++        "normalized": {
++          "cpu_per_vcpu_hr": 0.045,
++          "memory_per_gib_hr": 0.015,
++          "total_1vcpu_2gb_hr": 0.075,
++          "confidence": "exact",
++          "notes": "$0.045 + 2 x $0.015 for 1 vCPU + 2 GiB at full CPU. Idle, a medium sandbox (0.5 vCPU held, 2 GiB) is $0.053/hour."
++        }
++      },
++      "plans": [
++        {
++          "name": "starter",
++          "base_fee_per_month": 4,
++          "credits": 4,
++          "one_time_credit": false,
++          "requires_cc": true,
++          "max_session_hr": 1,
++          "max_concurrent_sandboxes": 1
++        },
++        {
++          "name": "pro",
++          "base_fee_per_month": 25,
++          "credits": 25,
++          "one_time_credit": false,
++          "requires_cc": true,
++          "max_session_hr": 24,
++          "max_concurrent_sandboxes": null
++        },
++        {
++          "name": "team",
++          "base_fee_per_month": 250,
++          "credits": 250,
++          "one_time_credit": false,
++          "requires_cc": true,
++          "max_session_hr": 24,
++          "max_concurrent_sandboxes": null
++        },
++        {
++          "name": "enterprise",
++          "base_fee_per_month": null,
++          "credits": null,
++          "one_time_credit": false,
++          "requires_cc": true,
++          "max_session_hr": 24,
++          "max_concurrent_sandboxes": null
++        }
++      ],
++      "free_credits": 0,
++      "isolation": "firecracker_microvm",
++      "notes": "1 credit = $1; plan fees include the same amount of credits each month. Concurrency is capped in sandbox vCPUs, not sandboxes: Starter 1 (one small sandbox), Pro 16, Team 64, Enterprise custom. Same rates on every plan. Rates published at https://getfloo.com/docs/guides/sandboxes#pricing."
+     }
+   ]
+ }
+-- 
+2.43.0
+

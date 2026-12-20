@@ -28,6 +28,10 @@ globalThis.fetch = function (input, init) {
   if (url.startsWith(api)) {
     const call = url.slice(api.length).replace(/\?.*$/, '');
     tally.api[call] = (tally.api[call] ?? 0) + 1;
+    // Each API call's own time, from the program's side: "api <path> status=<n> ms=<ms> start=<iso>".
+    const t0 = performance.now(), start = now();
+    const done = (status) => say(`api ${call} status=${status} ms=${(performance.now() - t0).toFixed(1)} start=${start}`);
+    return fetch0.call(this, input, init).then((r) => { done(r.status); return r; }, (e) => { done('error'); throw e; });
   }
   return fetch0.call(this, input, init);
 };
@@ -39,7 +43,7 @@ process.on('exit', () => say(`tally ${JSON.stringify(tally)}`));
 say(`loaded in pid ${process.pid}`);
 
 // Each call the carrier sends straight to a host: its name, bytes sent, bytes back, start and time taken.
-// Lines: "[direct-probe] <iso> part <call> sent=<bytes> back=<bytes> ms=<ms> start=<iso>".
+// Lines: "[direct-probe] <iso> part <call> host=<n> sb=<id> sent=<bytes> back=<bytes> ms=<ms> start=<iso>".
 try {
   const { realpathSync } = await import('node:fs');
   const { join } = await import('node:path');
@@ -47,13 +51,25 @@ try {
   const dir = realpathSync(join(process.cwd(), 'node_modules', 'floo-sandbox'));
   const { Host } = await import(pathToFileURL(join(dir, 'dist', 'carrier.js')).href);
   const call0 = Host.prototype.call;
+  // Which Host (one per sandbox) a line is about, and how long each took to give a connection:
+  // "conn host=<n> ms=<ms> start=<iso>" (the wait for a turn at the public door, TLS and the token).
+  const ids = new WeakMap();
+  let hosts = 0;
+  const idOf = (h) => { if (!ids.has(h)) ids.set(h, ++hosts); return ids.get(h); };
+  const connection0 = Host.prototype.connection;
+  Host.prototype.connection = async function (...a) {
+    const t0 = performance.now(), start = now();
+    let ok = 'ok';
+    try { return await connection0.apply(this, a); } catch (e) { ok = e?.name ?? 'error'; throw e; }
+    finally { say(`conn host=${idOf(this)} ${ok} ms=${(performance.now() - t0).toFixed(1)} start=${start}`); }
+  };
   const head = (m) => { const end = m.indexOf(0x0a); try { return [JSON.parse(Buffer.from(m.subarray(0, end < 0 ? m.length : end)).toString()), end < 0 ? 0 : m.length - end - 1]; } catch { return [{}, 0]; } };
   Host.prototype.call = async function (link, message) {
     const [h, sent] = head(message);
     const t0 = performance.now(), start = now();
     let back = 0;
     try { const a = await call0.call(this, link, message); back = a?.[1]?.length ?? 0; return a; }
-    finally { say(`part ${h.call ?? '?'} sent=${sent} back=${back} ms=${(performance.now() - t0).toFixed(1)} start=${start}`); }
+    finally { say(`part ${h.call ?? '?'} host=${idOf(this)} sb=${h.args?.sandbox_id ?? '?'} sent=${sent} back=${back} ms=${(performance.now() - t0).toFixed(1)} start=${start}`); }
   };
   say(`parts: timing Host.call from ${dir}`);
 } catch (error) { say(`parts: not timed: ${error.message}`); }

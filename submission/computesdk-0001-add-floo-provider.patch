@@ -1,0 +1,1460 @@
+From b55299dd6d06090aedb9b3726da8bec3324c7fcd Mon Sep 17 00:00:00 2001
+From: Patrick Donohoe <patrick@getfloo.com>
+Date: Wed, 16 Dec 2026 22:42:35 -0500
+Subject: [PATCH 1/3] Add floo provider
+
+---
+ .changeset/add-floo-provider.md            |   5 +
+ OPEN_SOURCE.md                             |   3 +
+ docs/SUMMARY.md                            |   1 +
+ docs/providers/floo.md                     | 103 +++++
+ docs/reference/sizes.md                    |   1 +
+ packages/floo/README.md                    |  86 +++++
+ packages/floo/package.json                 |  68 ++++
+ packages/floo/src/__tests__/create.test.ts |  72 ++++
+ packages/floo/src/__tests__/index.test.ts  |  12 +
+ packages/floo/src/__tests__/sizes.test.ts  |  14 +
+ packages/floo/src/index.ts                 | 428 +++++++++++++++++++++
+ packages/floo/tsconfig.json                |  11 +
+ packages/floo/tsup.config.ts               |  10 +
+ packages/floo/vitest.config.ts             |  23 ++
+ pnpm-lock.yaml                             |  43 +++
+ skills/floo-sandbox/SKILL.md               |  34 ++
+ 16 files changed, 914 insertions(+)
+ create mode 100644 .changeset/add-floo-provider.md
+ create mode 100644 docs/providers/floo.md
+ create mode 100644 packages/floo/README.md
+ create mode 100644 packages/floo/package.json
+ create mode 100644 packages/floo/src/__tests__/create.test.ts
+ create mode 100644 packages/floo/src/__tests__/index.test.ts
+ create mode 100644 packages/floo/src/__tests__/sizes.test.ts
+ create mode 100644 packages/floo/src/index.ts
+ create mode 100644 packages/floo/tsconfig.json
+ create mode 100644 packages/floo/tsup.config.ts
+ create mode 100644 packages/floo/vitest.config.ts
+ create mode 100644 skills/floo-sandbox/SKILL.md
+
+diff --git a/.changeset/add-floo-provider.md b/.changeset/add-floo-provider.md
+new file mode 100644
+index 00000000..53fb78d3
+--- /dev/null
++++ b/.changeset/add-floo-provider.md
+@@ -0,0 +1,5 @@
++---
++"@computesdk/floo": patch
++---
++
++Add the floo provider: Firecracker micro-VM sandboxes with persistent processes, pause/resume, memory snapshots, volumes and tunnel URLs.
+diff --git a/OPEN_SOURCE.md b/OPEN_SOURCE.md
+index adb04ed5..c8ed99ad 100644
+--- a/OPEN_SOURCE.md
++++ b/OPEN_SOURCE.md
+@@ -45,6 +45,7 @@ Install provider packages and pass instances into `compute.setConfig`:
+ | **DigitalOcean** | `DIGITALOCEAN_ACCESS_TOKEN` (+ optional `DIGITALOCEAN_API_URL`) | Hardware-isolated microVM sandboxes with native exec and `/workspace` files |
+ | **E2B** | `E2B_API_KEY` | Data science, Python/Node.js, interactive terminals |
+ | **EC2 Firecrab** | `EC2_FIRECRAB_MICRO_NETWORK_ID` (+ `EC2_FIRECRAB_API_URL`, `EC2_FIRECRAB_TEMPLATE`, `EC2_FIRECRAB_SSH_PROXY_COMMAND`) | Self-hosted Firecracker microVMs on EC2 |
++| **floo** | `FLOO_API_KEY` | Firecracker micro-VM sandboxes with persistent processes, pause/resume, memory snapshots, volumes and tunnel URLs |
+ | **Freestyle** | `FREESTYLE_API_KEY` | Full Linux VMs for long-running agent tasks, with snapshots and persistence |
+ | **getrollouts.dev** | `GETROLLOUTS_API_KEY` | E2B-compatible Firecracker sandboxes in Switzerland with files, preview URLs and pause/resume, over one shared HTTP/2 connection |
+ | **GravixLayer** | `GRAVIXLAYER_API_KEY` | Cloud runtimes with filesystem, port publishing, and snapshots |
+@@ -289,6 +290,7 @@ npm install @computesdk/daytona          # Daytona provider
+ npm install @computesdk/digitalocean     # DigitalOcean Sandboxes provider
+ npm install @computesdk/e2b              # E2B provider
+ npm install @computesdk/ec2-firecrab     # Firecracker microVMs on self-hosted EC2
++npm install @computesdk/floo             # floo provider
+ npm install @computesdk/freestyle        # Freestyle provider
+ npm install @computesdk/getrollouts      # getrollouts.dev provider
+ npm install @computesdk/givemeanode      # givemeanode provider
+@@ -361,6 +363,7 @@ See individual provider READMEs for details:
+ - **[@computesdk/daytona](./packages/daytona)** - Development workspaces
+ - **[@computesdk/digitalocean](./packages/digitalocean)** - DigitalOcean Sandboxes: hardware-isolated microVMs with native exec and `/workspace` files
+ - **[@computesdk/e2b](./packages/e2b)** - Data science, Python/Node.js, terminals
++- **[@computesdk/floo](./packages/floo)** - Firecracker micro-VM sandboxes with persistent processes, pause/resume, memory snapshots, volumes and tunnel URLs
+ - **[@computesdk/freestyle](./packages/freestyle)** - Full Linux VMs for long-running agent tasks, with snapshots and persistence
+ - **[@computesdk/getrollouts](./packages/getrollouts)** - E2B-compatible Firecracker sandboxes in Switzerland with files, preview URLs and pause/resume
+ - **[@computesdk/givemeanode](./packages/givemeanode)** - Very fast microVM sandboxes, from any container image
+diff --git a/docs/SUMMARY.md b/docs/SUMMARY.md
+index 1e26d28a..cbb2b15f 100644
+--- a/docs/SUMMARY.md
++++ b/docs/SUMMARY.md
+@@ -73,6 +73,7 @@
+   * [Docker](providers/docker.md)
+   * [E2B](providers/e2b.md)
+   * [EC2 Firecrab](providers/ec2-firecrab.md)
++  * [floo](providers/floo.md)
+   * [Freestyle](providers/freestyle.md)
+   * [getrollouts](providers/getrollouts.md)
+   * [GravixLayer](providers/gravixlayer.md)
+diff --git a/docs/providers/floo.md b/docs/providers/floo.md
+new file mode 100644
+index 00000000..12a407e3
+--- /dev/null
++++ b/docs/providers/floo.md
+@@ -0,0 +1,103 @@
++---
++description: >-
++  floo provider for ComputeSDK - Firecracker micro-VM sandboxes with filesystem
++  access, persistent processes, pause/resume, memory snapshots, volumes and
++  per-port tunnel URLs.
++layout:
++  width: default
++  title:
++    visible: true
++  description:
++    visible: false
++  tableOfContents:
++    visible: true
++  outline:
++    visible: true
++  pagination:
++    visible: true
++  metadata:
++    visible: true
++  tags:
++    visible: true
++  actions:
++    visible: true
++---
++
++# floo
++
++[floo](https://getfloo.com) provider for ComputeSDK - Firecracker micro-VM sandboxes with filesystem access, persistent processes, pause/resume, memory snapshots, volumes and per-port tunnel URLs.
++
++The adapter wraps [`floo-sandbox`](https://www.npmjs.com/package/floo-sandbox), floo's Node client, which follows Modal's JavaScript SDK names.
++
++## Installation
++
++```bash
++npm install @computesdk/floo
++```
++
++Requires Node 22.19 or later.
++
++## Setup
++
++1. Create an API key with **Get API key** in the [floo dashboard](https://app.getfloo.com) sidebar.
++2. Set the environment variable:
++
++```bash
++export FLOO_API_KEY=your_api_key_here
++```
++
++## Quick Start
++
++```typescript
++import { compute } from 'computesdk';
++import { floo } from '@computesdk/floo';
++
++compute.setConfig({
++  provider: floo({ apiKey: process.env.FLOO_API_KEY }),
++});
++
++const sandbox = await compute.instances.create();
++
++const result = await sandbox.runCommand('node -e "console.log(6 * 7)"');
++console.log(result.stdout); // 42
++
++await sandbox.destroy();
++```
++
++## Configuration
++
++| Option | Environment variable | Default |
++| --- | --- | --- |
++| `apiKey` | `FLOO_API_KEY` | required |
++| `apiUrl` | `FLOO_API_URL` | `https://api.getfloo.com` |
++| `orgId` | `FLOO_ORG_ID` | the key's own org |
++| `appName` | `FLOO_APP_NAME` | `computesdk-<digest of org or key>` |
++| `timeout` | | 15 minutes |
++| `persistent` | | `true` |
++
++Sandboxes run under a floo app, created on first use. App names are unique across floo, so the default name carries a short digest of the org or key.
++
++## Sizes
++
++floo's sizes are fixed; a request runs on the smallest that holds it:
++
++| Size | vCPU | Memory | Disk |
++| --- | --- | --- | --- |
++| small | 1 | 512 MiB | 4 GiB |
++| medium | 2 | 2 GiB | 8 GiB |
++| large | 4 | 4 GiB | 16 GiB |
++| xlarge | 8 | 16 GiB | 32 GiB |
++
++Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl` maps to xlarge; the others have no floo size that meets their RAM floor.
++
++## Behaviour
++
++- **Persistent by default.** A persistent sandbox keeps what runs in it between commands, can pause and resume, and lives 24 hours: floo-sandbox gives it a day whatever `timeout` says, so a persistent sandbox does not end at a create `timeout`. Pass `persistent: false` in config for sandboxes that start a machine only while a command runs.
++- **Lifetime:** at most 24 hours on Pro, Team and Enterprise, and one hour on Starter. On Starter, pass `persistent: false` and a `timeout` of an hour or less. There is no API to extend a running sandbox.
++- **Pause and resume** are on the instance handle: `sandbox.getInstance().pause()` / `.resume()`.
++- **Snapshots** are memory snapshots: the source keeps running, and `create({ snapshotId })` restores one, processes included. A snapshot expires by itself.
++- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22`.
++- **Volumes** mount at create through ComputeSDK's unified `volumes` option.
++- **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
++- **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
++- `list()` is not supported.
+diff --git a/docs/reference/sizes.md b/docs/reference/sizes.md
+index ce861176..fb68a310 100644
+--- a/docs/reference/sizes.md
++++ b/docs/reference/sizes.md
+@@ -76,6 +76,7 @@ In multi-provider `compute` mode, `sizeClass` pins the normally selected provide
+ | [CodeSandbox](../providers/codesandbox.md) | xs and sm Pico 1/2, md Nano 2/4, lg Micro 4/8, xl Small 8/16, 2xl Medium 16/32, 3xl Large 32/64 | native `vmTier`. 2xl and 3xl boot per-size templates `csdk@csdk-node22-16cpu-32gb` and `csdk@csdk-node22-32cpu-64gb` (built with `csb build --vm-tier`, override with `sizeTemplates`) and cannot be combined with `templateId` or `snapshotId`. `sizeClass` cannot be combined with a native `vmTier`. |
+ | [CreateOS](../providers/createos-sandbox.md) | xs `s-1vcpu-1gb`, sm `s-1vcpu-2gb`, md `s-2vcpu-4gb`, lg `s-4vcpu-8gb`, xl `s-8vcpu-16gb`; 2xl/3xl unsupported | Named `shape` + `disk_mib` (platform disk 10/20/40/60 GiB for sm–xl (xl capped at the 60 GiB plan maximum), 10 GiB default on xs); conflicts with `shape`/`cpus`/`memoryMb`; `snapshotId` (fork keeps source shape) unsupported |
+ | [Daytona](../providers/daytona.md) | xs–3xl (exact profiles; disk 5× RAM: 5/10/20/40/80/160/320 GiB); v0: xs–3xl, disk 5/10/20/20 GiB then Daytona's default for xl+ | `resources: { cpu, memory, disk }` on an image create (default `node:22`, `sizeImage` override); per-sandbox limits are set per organization (Daytona → Limits); refuses templateId/snapshotId/snapshot and native cpu/memory/resources/disk/gpu |
++| [floo](../providers/floo.md) | `xl` | Fixed sizes. `xl` runs on floo's xlarge (8 vCPU / 16 GiB, 32 GiB disk); floo's smaller sizes have less RAM than `xs`–`lg` ask for, so those and anything above `xl` are `unsupported`. Native `cpu` / `memoryMiB` pick the smallest floo size that holds them. |
+ | [givemeanode](../providers/givemeanode.md) | `xs`, `sm`, `lg`, `xl`, `2xl` | Native `size` types: xs and sm→`sandbox-sm` (1/2 GiB), lg→`sandbox-md` (4/8 GiB), xl→`sandbox-lg` (8/32 GiB), 2xl→`sandbox-xl` (16/64 GiB). Container images are baked at the class size. `md`, `3xl` are `unsupported`; `snapshotId` / `env-` `templateId` forks are `unsupported`. `ramGib`/`ram_gib` conflict. |
+ | [inis.run](../providers/inis.md) | `xs`–`xl` exact | Native `vcpus` / `memMb` (1, 2, 4 or 8 vCPUs). `2xl` and `3xl` are `unsupported`. `snapshotId` or `volumes` is `unsupported` (the session keeps its source's size). Native `size`/`vcpus`/`memMb` with `sizeClass` is a `conflict`. |
+ | [InstaBox](../providers/instabox.md) | md→2/4 GiB, lg→4/8, xl→8/16, 2xl→16/32, 3xl→32/64 | Native `vcpus` and `memMiB`. `xs` and `sm` are `unsupported` (no 1 vCPU size). Native fields with `sizeClass` are a `conflict`. Available sizes depend on the plan; the free plan has 4/8 only. |
+diff --git a/packages/floo/README.md b/packages/floo/README.md
+new file mode 100644
+index 00000000..86d45b91
+--- /dev/null
++++ b/packages/floo/README.md
+@@ -0,0 +1,86 @@
++# @computesdk/floo
++
++floo provider for ComputeSDK: Firecracker micro-VM sandboxes with filesystem access, persistent processes, pause/resume, memory snapshots, volumes and per-port tunnel URLs.
++
++This provider wraps [`floo-sandbox`](https://www.npmjs.com/package/floo-sandbox), floo's Node client, which follows Modal's JavaScript SDK names.
++
++## Installation
++
++```bash
++npm install @computesdk/floo
++```
++
++Requires Node 22.19 or later.
++
++## Setup
++
++1. Create an API key with **Get API key** in the [floo dashboard](https://app.getfloo.com) sidebar.
++2. Set the environment variable:
++
++```bash
++export FLOO_API_KEY=your_api_key_here
++```
++
++## Quick Start
++
++```typescript
++import { compute } from 'computesdk';
++import { floo } from '@computesdk/floo';
++
++compute.setConfig({
++  provider: floo({ apiKey: process.env.FLOO_API_KEY }),
++});
++
++const sandbox = await compute.instances.create();
++
++const result = await sandbox.runCommand('node -e "console.log(6 * 7)"');
++console.log(result.stdout); // 42
++
++await sandbox.destroy();
++```
++
++## Configuration
++
++| Option | Environment variable | Default |
++| --- | --- | --- |
++| `apiKey` | `FLOO_API_KEY` | required |
++| `apiUrl` | `FLOO_API_URL` | `https://api.getfloo.com` |
++| `orgId` | `FLOO_ORG_ID` | the key's own org |
++| `appName` | `FLOO_APP_NAME` | `computesdk-<digest of org or key>` |
++| `timeout` | | 15 minutes |
++| `persistent` | | `true` |
++
++Sandboxes run under a floo app, created on first use. App names are unique across floo, so the default name carries a short digest of the org or key.
++
++## Sizes
++
++floo's sizes are fixed; a request runs on the smallest that holds it:
++
++| Size | vCPU | Memory | Disk |
++| --- | --- | --- | --- |
++| small | 1 | 512 MiB | 4 GiB |
++| medium | 2 | 2 GiB | 8 GiB |
++| large | 4 | 4 GiB | 16 GiB |
++| xlarge | 8 | 16 GiB | 32 GiB |
++
++Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl` maps to xlarge; the others have no floo size that meets their RAM floor.
++
++## Behaviour
++
++- **Persistent by default.** A persistent sandbox keeps what runs in it between commands, can pause and resume, and lives 24 hours: floo-sandbox gives it a day whatever `timeout` says, so a persistent sandbox does not end at a create `timeout`. Pass `persistent: false` in config for sandboxes that start a machine only while a command runs.
++- **Lifetime:** at most 24 hours on Pro, Team and Enterprise, and one hour on Starter. On Starter, pass `persistent: false` and a `timeout` of an hour or less. There is no API to extend a running sandbox.
++- **Pause and resume** are on the instance handle: `sandbox.getInstance().pause()` / `.resume()`.
++- **Snapshots** are memory snapshots: the source keeps running, and `create({ snapshotId })` restores one, processes included. A snapshot expires by itself.
++- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22`.
++- **Volumes** mount at create through ComputeSDK's unified `volumes` option.
++- **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
++- **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
++- `list()` is not supported.
++
++## Testing
++
++```bash
++pnpm test
++```
++
++The live suite runs only when `FLOO_API_KEY` is set.
+diff --git a/packages/floo/package.json b/packages/floo/package.json
+new file mode 100644
+index 00000000..df0be02d
+--- /dev/null
++++ b/packages/floo/package.json
+@@ -0,0 +1,68 @@
++{
++  "name": "@computesdk/floo",
++  "version": "1.0.0",
++  "description": "floo sandbox adapter for ComputeSDK: Firecracker micro-VM sandboxes with persistent processes, pause/resume, memory snapshots and volumes.",
++  "author": "Patrick Donohoe",
++  "license": "MIT",
++  "main": "./dist/index.js",
++  "module": "./dist/index.mjs",
++  "types": "./dist/index.d.ts",
++  "exports": {
++    ".": {
++      "types": "./dist/index.d.ts",
++      "import": "./dist/index.mjs",
++      "require": "./dist/index.js"
++    }
++  },
++  "files": [
++    "dist"
++  ],
++  "engines": {
++    "node": ">=22.19.0"
++  },
++  "scripts": {
++    "build": "tsup",
++    "clean": "rimraf dist",
++    "dev": "tsup --watch",
++    "test": "vitest run",
++    "test:watch": "vitest watch",
++    "test:coverage": "vitest run --coverage",
++    "typecheck": "tsc --noEmit",
++    "lint": "eslint"
++  },
++  "dependencies": {
++    "floo-sandbox": "^0.7.0",
++    "@computesdk/provider": "workspace:*",
++    "computesdk": "workspace:*"
++  },
++  "keywords": [
++    "computesdk",
++    "floo",
++    "sandbox",
++    "code-execution",
++    "microvm",
++    "firecracker",
++    "cloud",
++    "compute",
++    "provider"
++  ],
++  "repository": {
++    "type": "git",
++    "url": "https://github.com/computesdk/computesdk.git",
++    "directory": "packages/floo"
++  },
++  "homepage": "https://github.com/computesdk/computesdk/tree/main/packages/floo#readme",
++  "bugs": {
++    "url": "https://github.com/computesdk/computesdk/issues"
++  },
++  "devDependencies": {
++    "@computesdk/test-utils": "workspace:*",
++    "@types/node": "^20.0.0",
++    "@vitest/coverage-v8": "^1.0.0",
++    "eslint": "^8.37.0",
++    "rimraf": "^5.0.0",
++    "tsup": "^8.0.0",
++    "typescript": "^5.0.0",
++    "vitest": "^1.0.0"
++  }
++}
+diff --git a/packages/floo/src/__tests__/create.test.ts b/packages/floo/src/__tests__/create.test.ts
+new file mode 100644
+index 00000000..b3cf07f6
+--- /dev/null
++++ b/packages/floo/src/__tests__/create.test.ts
+@@ -0,0 +1,72 @@
++import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
++
++// Spies on floo-sandbox's client, to check what the provider passes to create without a real sandbox.
++const { mockCreate, mockFromName, mockFromRegistry } = vi.hoisted(() => ({
++  mockCreate: vi.fn(),
++  mockFromName: vi.fn(),
++  mockFromRegistry: vi.fn(),
++}));
++
++vi.mock('floo-sandbox', () => {
++  class NotFoundError extends Error {}
++  class SandboxFilesystemNotFoundError extends Error {}
++  class FlooClient {
++    apps = { fromName: async (...args: unknown[]) => { mockFromName(...args); return { appId: 'app_1' }; } };
++    images = {
++      fromRegistry: (...args: unknown[]) => { mockFromRegistry(...args); return { tag: args[0] }; },
++      fromId: (id: string) => ({ imageId: id }),
++    };
++    sandboxes = { create: async (...args: unknown[]) => { mockCreate(...args); return { sandboxId: 'sb_1' }; } };
++  }
++  return { FlooClient, NotFoundError, SandboxFilesystemNotFoundError };
++});
++
++import { floo, DEFAULT_IMAGE } from '../index';
++
++describe('create', () => {
++  beforeEach(() => {
++    mockCreate.mockReset(); mockFromName.mockReset(); mockFromRegistry.mockReset();
++    for (const key of ['FLOO_API_KEY', 'FLOO_API_URL', 'FLOO_ORG_ID', 'FLOO_APP_NAME']) vi.stubEnv(key, '');
++  });
++  afterEach(() => { vi.unstubAllEnvs(); });
++
++  it('tunnels ComputeSDK ports, except on a sandbox made for memory snapshots', async () => {
++    await floo({ apiKey: 'k', appName: 'a5' }).sandbox.create({ ports: [3000] } as any);
++    expect(mockCreate.mock.calls[0][2].encryptedPorts).toEqual([3000]);
++    await floo({ apiKey: 'k', appName: 'a5' }).sandbox.create({ ports: [3000], experimentalEnableSnapshot: true } as any);
++    expect(mockCreate.mock.calls[1][2].encryptedPorts).toBeUndefined();
++  });
++
++  it('passes only the options floo takes, persistent by default', async () => {
++    await floo({ apiKey: 'k', appName: 'a1' }).sandbox.create({ cpu: 2, memoryMiB: 2048, somethingElse: true, timeout: 60_000 } as any);
++    const [, , params] = mockCreate.mock.calls[0];
++    expect(params).toEqual({ cpu: 2, memoryMiB: 2048, experimentalPersistent: true, timeoutMs: 60_000 });
++  });
++
++  it('boots the default image and creates the app if missing', async () => {
++    await floo({ apiKey: 'k', appName: 'a2' }).sandbox.create();
++    expect(mockFromRegistry).toHaveBeenCalledWith(DEFAULT_IMAGE);
++    expect(mockFromName).toHaveBeenCalledWith('a2', { createIfMissing: true });
++  });
++
++  it('leaves persistence off when configured so', async () => {
++    await floo({ apiKey: 'k', appName: 'a3', persistent: false }).sandbox.create();
++    expect(mockCreate.mock.calls[0][2].experimentalPersistent).toBeUndefined();
++  });
++
++  it('persistent: true on create drops the memory-snapshot flag', async () => {
++    await floo({ apiKey: 'k', appName: 'a4', persistent: false }).sandbox.create({ persistent: true, experimentalEnableSnapshot: true } as any);
++    const params = mockCreate.mock.calls[0][2];
++    expect(params.experimentalPersistent).toBe(true);
++    expect(params.experimentalEnableSnapshot).toBeUndefined();
++  });
++
++  it('names the app per org, since floo app names are unique across floo', async () => {
++    await floo({ apiKey: 'k', orgId: 'org_a' }).sandbox.create();
++    await floo({ apiKey: 'k', orgId: 'org_b' }).sandbox.create();
++    const [a, b] = mockFromName.mock.calls.map((c) => c[0]);
++    expect(a).toMatch(/^computesdk-[0-9a-f]{8}$/);
++    expect(b).toMatch(/^computesdk-[0-9a-f]{8}$/);
++    expect(a).not.toBe(b);
++  });
++});
+diff --git a/packages/floo/src/__tests__/index.test.ts b/packages/floo/src/__tests__/index.test.ts
+new file mode 100644
+index 00000000..cbdb7f38
+--- /dev/null
++++ b/packages/floo/src/__tests__/index.test.ts
+@@ -0,0 +1,12 @@
++import { runProviderTestSuite } from '@computesdk/test-utils';
++import { floo } from '../index';
++
++// The live leg runs only with FLOO_API_KEY set, against api.getfloo.com (or FLOO_API_URL).
++runProviderTestSuite({
++  name: 'floo',
++  provider: floo({}),
++  supportsFilesystem: true,
++  supportsSnapshots: true,
++  skipIntegration: !process.env.FLOO_API_KEY,
++  ports: [3000, 8080],
++});
+diff --git a/packages/floo/src/__tests__/sizes.test.ts b/packages/floo/src/__tests__/sizes.test.ts
+new file mode 100644
+index 00000000..4f08f3b6
+--- /dev/null
++++ b/packages/floo/src/__tests__/sizes.test.ts
+@@ -0,0 +1,14 @@
++import { describe, expect, it } from 'vitest';
++import { floo } from '../index';
++
++describe('floo standard sizes', () => {
++  const sizes = floo({ apiKey: 'k' }).sizes!;
++
++  it('runs xl on floo xlarge', () => {
++    expect(sizes.resolve('xl')).toMatchObject({ status: 'supported', nativeOptions: { cpu: 8, memoryMiB: 16384 } });
++  });
++
++  it('refuses classes no floo size fits: RAM short of the floor, or vCPU outside the class', () => {
++    for (const c of ['xs', 'sm', 'md', 'lg', '2xl'] as const) expect(sizes.resolve(c).status).toBe('unsupported');
++  });
++});
+diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
+new file mode 100644
+index 00000000..3064d5e2
+--- /dev/null
++++ b/packages/floo/src/index.ts
+@@ -0,0 +1,428 @@
++/**
++ * floo provider for ComputeSDK, on floo's Node client (npm `floo-sandbox`).
++ *
++ * floo's client takes Modal's names (`apps.fromName`, `images.fromRegistry`, `sandboxes.create`,
++ * `sb.exec`, `sb.filesystem.*`, volumes), so this maps the same way `@computesdk/modal` does, with
++ * floo's differences:
++ *
++ * - Sizes are fixed: small 1 vCPU / 512 MiB, medium 2 / 2048, large 4 / 4096, xlarge 8 / 16384.
++ *   A request runs on the smallest size that holds it; one larger than xlarge is refused.
++ * - `create` refuses options it does not know, so only floo's own are passed on.
++ * - Sandboxes are persistent by default (`persistent: false` turns it off): a persistent sandbox
++ *   keeps what runs in it between commands, can pause and resume, and lives a day at most.
++ * - Pause and resume are floo's `experimentalPause` / `experimentalResume`, offered on the
++ *   handle `getInstance()` returns as `pause()` / `resume()`.
++ */
++import { defineProvider, isValidInstanceSizeShape, resolveVolumeRef, isUnifiedVolumeMounts, withVolumeSettle } from '@computesdk/provider';
++import { FlooClient, NotFoundError, SandboxFilesystemNotFoundError } from 'floo-sandbox';
++import { createHash } from 'node:crypto';
++
++export interface FlooConfig {
++  /** floo API key; defaults to FLOO_API_KEY. */
++  apiKey?: string;
++  /** floo API base URL; defaults to FLOO_API_URL, then https://api.getfloo.com. */
++  apiUrl?: string;
++  /** Org to act in, for a key that can reach more than one; defaults to FLOO_ORG_ID. */
++  orgId?: string;
++  /** The floo app sandboxes run under; defaults to FLOO_APP_NAME, then a name derived from the org or key. */
++  appName?: string;
++  /** Sandbox lifetime in ms when the caller gives none (default 15 minutes). */
++  timeout?: number;
++  /** Create persistent sandboxes (default true). */
++  persistent?: boolean;
++}
++
++const env = (key: string): string | undefined =>
++  (typeof process !== 'undefined' ? process.env?.[key] : undefined) || undefined;
++
++export const FLOO_API_URL = 'https://api.getfloo.com';
++/** Prebuilt on floo hosts, so a default create pulls nothing. */
++export const DEFAULT_IMAGE = 'node:22';
++const DEFAULT_TIMEOUT_MS = 15 * 60_000;
++
++/**
++ * Longest a floo sandbox can live on Pro, Team and Enterprise: floo refuses a create `timeout` above 86400 s ("timeout must
++ * be a positive number of seconds, 86400 at most"). A persistent sandbox (the default here) is
++ * given that day by floo-sandbox whatever `timeout` says; one made with `persistent: false`, or
++ * from a preset, ends at its `timeout` (15 minutes when none is given). There is no API to move
++ * a running sandbox's deadline, so none is declared extendable.
++ */
++export const FLOO_MAX_LIFETIME_MS = 86_400_000;
++/** Starter sandboxes live an hour at most (https://getfloo.com/docs/guides/sandboxes). */
++export const FLOO_STARTER_MAX_LIFETIME_MS = 3_600_000;
++export const flooLifetime = {
++  maxMs: FLOO_STARTER_MAX_LIFETIME_MS,
++  maxMsByPlan: { starter: FLOO_STARTER_MAX_LIFETIME_MS, pro: FLOO_MAX_LIFETIME_MS, team: FLOO_MAX_LIFETIME_MS, enterprise: FLOO_MAX_LIFETIME_MS },
++} as const;
++
++/**
++ * One foreground command: floo-sandbox sends an exec `timeout` only when the caller passes one
++ * (`Sandbox.exec`: `params.timeoutMs ? ... : null`), and with none the command runs until it
++ * ends. floo documents no exec time limit of its own, and a command ends with its sandbox,
++ * whose lifetime is declared above. So the command limit is unknown.
++ */
++export const flooCommandLimit = { unknown: true } as const;
++
++/** floo app names are unique across floo, not per org, so the default name carries a short
++ *  digest of the org (or of the key, when no org is given). */
++const APP_NAME_PREFIX = 'computesdk';
++function defaultAppName(config: FlooConfig): string {
++  const named = config.appName ?? env('FLOO_APP_NAME');
++  if (named) return named;
++  const owner = config.orgId ?? env('FLOO_ORG_ID') ?? config.apiKey ?? env('FLOO_API_KEY');
++  if (!owner) return APP_NAME_PREFIX;
++  return `${APP_NAME_PREFIX}-${createHash('sha256').update(owner).digest('hex').slice(0, 8)}`;
++}
++
++/** floo's sizes, smallest first: vCPUs, memory MiB, disk MiB. */
++export const FLOO_SIZES = [
++  { name: 'small', vcpus: 1, memoryMiB: 512, diskMiB: 4096 },
++  { name: 'medium', vcpus: 2, memoryMiB: 2048, diskMiB: 8192 },
++  { name: 'large', vcpus: 4, memoryMiB: 4096, diskMiB: 16384 },
++  { name: 'xlarge', vcpus: 8, memoryMiB: 16384, diskMiB: 32768 },
++] as const;
++const LARGEST = FLOO_SIZES[FLOO_SIZES.length - 1];
++
++/** Sandboxes this process paused and has not resumed: floo's client has no status call, and a
++ *  paused sandbox reads as running to `poll`. */
++const PAUSED = new WeakSet<object>();
++
++/** The options floo's `sandboxes.create` takes. */
++const FLOO_CREATE_KEYS = [
++  'cpu', 'cpuLimit', 'memoryMiB', 'memoryLimitMiB', 'command', 'secrets', 'blockNetwork',
++  'outboundCidrAllowlist', 'outboundDomainAllowlist', 'experimentalEnableSnapshot',
++  'experimentalPersistent', 'encryptedPorts', 'experimentalOptions',
++] as const;
++
++interface Shared {
++  _getClient: () => FlooClient;
++  _getApp: () => Promise<any>;
++  _imageCache: Map<string, Promise<any>>;
++}
++
++const sharedByKey = new Map<string, Shared>();
++
++/** Ids of memory snapshots this process took: `create` restores these, not images. */
++const memorySnapshots = new Set<string>();
++
++function sharedResources(config: FlooConfig, appName: string): Shared {
++  const key = JSON.stringify([config.apiKey, config.apiUrl, config.orgId, appName]);
++  const existing = sharedByKey.get(key);
++  if (existing) return existing;
++  // Made on first use: FlooClient refuses to start without a key, and a provider is often built
++  // before its key is checked.
++  let client: FlooClient | undefined;
++  const getClient = (): FlooClient => (client ??= new FlooClient({ apiKey: config.apiKey, apiUrl: config.apiUrl, orgId: config.orgId }));
++  let appPromise: Promise<any> | undefined;
++  const getApp = (): Promise<any> => {
++    appPromise ??= getClient().apps.fromName(appName, { createIfMissing: true }).catch((error: unknown) => {
++      appPromise = undefined;
++      throw error;
++    });
++    return appPromise;
++  };
++  const shared: Shared = { _getClient: getClient, _getApp: getApp, _imageCache: new Map() };
++  sharedByKey.set(key, shared);
++  return shared;
++}
++
++/** Docker's daemon config for a `preset: 'docker'` sandbox: MTU 1400, below the host network's
++ *  1460, so HTTPS from containers does not stall; and the classic snapshotter. */
++const DOCKER_DAEMON_JSON = JSON.stringify({
++  features: { 'containerd-snapshotter': false },
++  mtu: 1400,
++  'default-network-opts': { bridge: { 'com.docker.network.driver.mtu': '1400' } },
++});
++
++/** Create from an image preset (e.g. `docker`) through floo's REST API, which floo-sandbox does
++ *  not expose yet. The size is the smallest that holds the request, medium at least (presets need
++ *  it); the machine stays attached for the sandbox's life, so a daemon a command starts keeps
++ *  running. */
++async function createFromPreset(config: any, options: any, preset: string): Promise<any> {
++  const cpu = Number(options.cpu ?? 0);
++  const mem = Number(options.memoryMiB ?? 0);
++  const fit = FLOO_SIZES.find((s) => s.vcpus >= Math.max(cpu, 2) && s.memoryMiB >= Math.max(mem, 2048)) ?? LARGEST;
++  const timeoutS = Math.min(86400, Math.ceil((options.timeout ?? config.timeout ?? DEFAULT_TIMEOUT_MS) / 1000));
++  const orgId = config.orgId ?? env('FLOO_ORG_ID');
++  const url = `${(config.apiUrl ?? env('FLOO_API_URL') ?? FLOO_API_URL).replace(/\/+$/, '')}/v1/orgs/sandboxes`;
++  const response = await fetch(url, {
++    method: 'POST',
++    headers: {
++      authorization: `Bearer ${config.apiKey ?? env('FLOO_API_KEY')}`,
++      'content-type': 'application/json',
++      ...(orgId ? { 'X-Floo-Org-Id': orgId } : {}),
++    },
++    body: JSON.stringify({
++      app: config.appName, preset, size: fit.name, timeout: timeoutS, keep_warm: timeoutS,
++      ...(options.envs && Object.keys(options.envs).length > 0 ? { env: options.envs } : {}),
++    }),
++  });
++  const body: any = await response.json().catch(() => ({}));
++  if (!response.ok) throw new Error(`floo preset create ${response.status}: ${JSON.stringify(body).slice(0, 300)}`);
++  const sandbox = await config._getClient().sandboxes.fromId(body?.data?.id ?? body?.id);
++  if (preset === 'docker') {
++    const proc = await sandbox.exec(['sh', '-c', `mkdir -p /etc/docker && printf '%s' '${DOCKER_DAEMON_JSON}' > /etc/docker/daemon.json`]);
++    const code = await proc.wait();
++    if (code !== 0) throw new Error(`writing /etc/docker/daemon.json exited ${code}`);
++  }
++  return sandbox;
++}
++
++/** A snapshot's id is floo's image id; anything else is a registry tag. */
++function looksLikeImageId(source: string): boolean {
++  return !source.includes(':') && !source.includes('/');
++}
++
++/** `sandboxes.create` builds and caches a registry image server-side on first use. */
++async function loadImage(client: FlooClient, source: string | undefined): Promise<any> {
++  return source && looksLikeImageId(source)
++    ? client.images.fromId(source)
++    : client.images.fromRegistry(source ?? DEFAULT_IMAGE);
++}
++
++/** The directory a command starts in, probed once per sandbox, so `writeFile('a.txt')` and
++ *  `cat a.txt` agree. */
++const workdirs = new WeakMap<object, Promise<string>>();
++function workdirOf(sandbox: any, runCommand: (s: any, c: string) => Promise<any>): Promise<string> {
++  let probe = workdirs.get(sandbox);
++  if (!probe) {
++    probe = runCommand(sandbox, 'pwd').then((result: any) => {
++      const dir = String(result.stdout ?? '').trim();
++      if (result.exitCode === 0 && dir.startsWith('/')) return dir;
++      workdirs.delete(sandbox); // probe again next time rather than pin the fallback
++      return '/';
++    });
++    workdirs.set(sandbox, probe);
++    probe.catch(() => workdirs.delete(sandbox));
++  }
++  return probe;
++}
++
++async function resolvePath(sandbox: any, path: string, runCommand: (s: any, c: string) => Promise<any>): Promise<string> {
++  const combined = path.startsWith('/') ? path : `${await workdirOf(sandbox, runCommand)}/${path}`;
++  return '/' + combined.split('/').filter((s) => s !== '' && s !== '.').join('/');
++}
++
++/** The handle `getInstance()` gives: floo's sandbox, with pause/resume under the usual names. */
++function handleOf(sandbox: any) {
++  return {
++    sandbox,
++    sandboxId: sandbox.sandboxId,
++    pause: async () => { await sandbox.experimentalPause(); PAUSED.add(sandbox); },
++    resume: async () => { await sandbox.experimentalResume(); PAUSED.delete(sandbox); },
++  };
++}
++
++const _floo = defineProvider<any, any>({
++  name: 'floo',
++  // A standard class runs on the smallest floo size that is a valid shape for it: vCPU in the
++  // class and RAM at or above its floor. floo's sizes are CPU-heavy, so only xl fits today.
++  sizes: (_config: any, profile: any) => {
++    const fit = FLOO_SIZES.find((s) => s.memoryMiB >= profile.memoryMiB && isValidInstanceSizeShape(profile, { vcpus: s.vcpus, memoryMiB: s.memoryMiB }));
++    if (!fit) {
++      return {
++        status: 'unsupported',
++        reason: `floo has no size with ${profile.vcpus} vCPU and ${profile.memoryMiB} MiB; its sizes are 1/512, 2/2048, 4/4096 and 8/16384 (vCPU/MiB)`,
++      };
++    }
++    return {
++      status: 'supported',
++      nativeOptions: { cpu: fit.vcpus, memoryMiB: fit.memoryMiB },
++      resolved: { vcpus: fit.vcpus, memoryMiB: fit.memoryMiB, diskMiB: fit.diskMiB },
++    };
++  },
++  methods: {
++    instances: {
++      lifetime: flooLifetime,
++      commandLimit: flooCommandLimit,
++      create: async (config: any, options: any = {}) => {
++        const client: FlooClient = config._getClient();
++        const { timeout, envs, name, templateId, snapshotId, image: imageTag, volumes, preset } = options;
++        if (snapshotId && memorySnapshots.has(snapshotId)) {
++          // A restore keeps the snapshot's image, env, network and timeout; floo takes nothing else.
++          const snapshot = await client.sandboxSnapshots.fromId(snapshotId);
++          const sandbox = await client.sandboxes.experimentalFromSnapshot(snapshot);
++          return { instance: sandbox, instanceId: sandbox.sandboxId };
++        }
++        const app = await config._getApp();
++        if (preset && !snapshotId) {
++          const sandbox = await createFromPreset(config, options, preset);
++          return { instance: sandbox, instanceId: sandbox.sandboxId };
++        }
++        const source: string | undefined = snapshotId || templateId || imageTag;
++        const cacheKey = source ?? DEFAULT_IMAGE;
++        let image = config._imageCache.get(cacheKey);
++        if (!image) {
++          image = loadImage(client, source);
++          config._imageCache.set(cacheKey, image);
++          image.catch(() => config._imageCache.delete(cacheKey));
++        }
++        const params: Record<string, any> = {};
++        for (const key of FLOO_CREATE_KEYS) if (options[key] !== undefined) params[key] = options[key];
++        // ComputeSDK's `ports` are the ports `getUrl` serves: floo tunnels them as encryptedPorts.
++        // floo refuses tunnels on a sandbox made for memory snapshots, so those get none.
++        if (Array.isArray(options.ports) && options.ports.length > 0 && params.encryptedPorts === undefined && !params.experimentalEnableSnapshot) {
++          params.encryptedPorts = options.ports;
++        }
++        const persistent = config.persistent ?? true;
++        if (persistent && params.experimentalPersistent === undefined && !params.command) params.experimentalPersistent = true;
++        // `persistent: true` on create asks for a sandbox that can pause. A persistent sandbox
++        // takes no memory snapshot, so the snapshot flag goes.
++        if (options.persistent === true) {
++          params.experimentalPersistent = true;
++          delete params.experimentalEnableSnapshot;
++        }
++        params.timeoutMs = timeout ?? config.timeout ?? DEFAULT_TIMEOUT_MS;
++        if (envs && Object.keys(envs).length > 0) params.env = envs;
++        if (name) params.name = name;
++        if (isUnifiedVolumeMounts(volumes)) {
++          const map: Record<string, any> = {};
++          for (const m of volumes) {
++            const ref = resolveVolumeRef(m.volume);
++            map[m.mountPath] = ref.native ?? await client.volumes.fromName((ref.name ?? ref.id)!, { createIfMissing: true });
++          }
++          params.volumes = map;
++        }
++        const sandbox = await client.sandboxes.create(app, await image, params);
++        return { instance: sandbox, instanceId: sandbox.sandboxId };
++      },
++      getById: async (config: any, sandboxId: string) => {
++        try {
++          const sandbox = await config._getClient().sandboxes.fromId(sandboxId);
++          return { instance: sandbox, instanceId: sandboxId };
++        } catch (error) {
++          if (error instanceof NotFoundError) return null;
++          throw error;
++        }
++      },
++      list: async () => {
++        throw new Error('floo provider does not list sandboxes through ComputeSDK');
++      },
++      destroy: async (config: any, sandboxId: string) => {
++        try {
++          const sandbox = await config._getClient().sandboxes.fromId(sandboxId);
++          await sandbox.terminate();
++        } catch (error) {
++          if (!(error instanceof NotFoundError)) throw error;
++        }
++      },
++      // A command that runs and exits nonzero returns its exit code; a failed API call throws.
++      runCommand: async (sandbox: any, command: string, options: any = {}) => {
++        const start = Date.now();
++        let full = command;
++        if (options.background) full = `nohup sh -c '${full.replace(/'/g, `'\\''`)}' > /dev/null 2>&1 &`;
++        const proc = await sandbox.exec(['sh', '-c', full], {
++          ...(options.cwd ? { workdir: options.cwd } : {}),
++          ...(options.env && Object.keys(options.env).length > 0 ? { env: Object.fromEntries(Object.entries(options.env).map(([k, v]) => [k, String(v)])) } : {}),
++          ...(options.timeout ? { timeoutMs: options.timeout } : {}),
++        });
++        const [stdout, stderr, exitCode] = await Promise.all([proc.stdout.readText(), proc.stderr.readText(), proc.wait()]);
++        // floo reports a command its timeout stopped as -1; ComputeSDK's convention is 124.
++        return { stdout, stderr, exitCode: exitCode === -1 ? 124 : exitCode, durationMs: Date.now() - start };
++      },
++      getInfo: async (sandbox: any) => {
++        let status = PAUSED.has(sandbox) ? 'paused' : 'running';
++        if (status === 'running') {
++          try {
++            const code = await sandbox.poll();
++            if (code !== null) status = code === 0 ? 'stopped' : 'error';
++          } catch { /* poll failing leaves it reported as running */ }
++        }
++        return { id: sandbox.sandboxId, provider: 'floo', status, createdAt: new Date(), timeout: DEFAULT_TIMEOUT_MS, metadata: {} };
++      },
++      getUrl: async (sandbox: any, options: { port: number; protocol?: string }) => {
++        const tunnels = await sandbox.tunnels();
++        const tunnel = tunnels[options.port];
++        if (!tunnel) throw new Error(`No tunnel for port ${options.port}: create the sandbox with it in ports`);
++        return tunnel.url;
++      },
++      filesystem: {
++        readFile: async (sandbox: any, path: string, run: any) => sandbox.filesystem.readText(await resolvePath(sandbox, path, run)),
++        writeFile: async (sandbox: any, path: string, content: string, run: any) =>
++          sandbox.filesystem.writeText(content, await resolvePath(sandbox, path, run)),
++        mkdir: async (sandbox: any, path: string, run: any) =>
++          sandbox.filesystem.makeDirectory(await resolvePath(sandbox, path, run), { createParents: true }),
++        readdir: async (sandbox: any, path: string, run: any) => {
++          const entries = await sandbox.filesystem.listFiles(await resolvePath(sandbox, path, run));
++          return entries.map((e: any) => ({
++            name: e.name,
++            type: e.type === 'directory' ? 'directory' : 'file',
++            size: e.size,
++            modified: new Date((e.modifiedTime ?? 0) * 1000),
++          }));
++        },
++        exists: async (sandbox: any, path: string, run: any) => {
++          try {
++            await sandbox.filesystem.stat(await resolvePath(sandbox, path, run));
++            return true;
++          } catch (error) {
++            if (error instanceof SandboxFilesystemNotFoundError) return false;
++            throw error;
++          }
++        },
++        remove: async (sandbox: any, path: string, run: any) => {
++          if (path.split('/').every((s) => s === '' || s === '.')) throw new Error(`remove: refusing ambiguous path ${JSON.stringify(path)}`);
++          try {
++            await sandbox.filesystem.remove(await resolvePath(sandbox, path, run), { recursive: true });
++          } catch (error) {
++            if (!(error instanceof SandboxFilesystemNotFoundError)) throw error;
++          }
++        },
++      },
++      getInstance: (sandbox: any) => handleOf(sandbox),
++    },
++    // ComputeSDK's snapshot suites snapshot a live source and need what runs in it to go on, so
++    // they map to floo's memory snapshot (`experimentalSnapshot`). floo's filesystem snapshot
++    // stops the source's machine instead.
++    snapshot: {
++      create: async (config: any, sandboxId: string) => {
++        const sandbox = await config._getClient().sandboxes.fromId(sandboxId);
++        const snapshot = await sandbox.experimentalSnapshot();
++        memorySnapshots.add(snapshot.snapshotId);
++        return { id: snapshot.snapshotId, snapshot, provider: 'floo', createdAt: new Date() };
++      },
++      list: async () => [],
++      // floo's client has no delete for a memory snapshot; it expires by itself.
++      delete: async (_config: any, snapshotId: string) => {
++        memorySnapshots.delete(snapshotId);
++      },
++      capabilities: {
++        scope: 'rootfs',
++        memory: true,
++        source: 'kept',
++        destroysSource: false,
++        fork: true,
++        // floo takes no memory snapshot of a persistent sandbox.
++        createOptions: { experimentalEnableSnapshot: true, experimentalPersistent: false },
++      },
++    },
++    volume: {
++      create: async (config: any, options: { name: string }) => {
++        const volume = await config._getClient().volumes.fromName(options.name, { createIfMissing: true });
++        return { name: options.name, native: volume };
++      },
++      get: async (config: any, name: string) => {
++        try {
++          return { name, native: await config._getClient().volumes.fromName(name) };
++        } catch (error) {
++          if (error instanceof NotFoundError) return null;
++          throw error;
++        }
++      },
++      delete: async (config: any, name: string) => {
++        await withVolumeSettle(() => config._getClient().volumes.delete(name, { allowMissing: true }));
++      },
++    },
++  },
++} as any);
++
++export function floo(config: FlooConfig = {}) {
++  const resolved: FlooConfig = {
++    ...config,
++    apiKey: config.apiKey ?? env('FLOO_API_KEY'),
++    apiUrl: config.apiUrl ?? env('FLOO_API_URL'),
++    orgId: config.orgId ?? env('FLOO_ORG_ID'),
++  };
++  const appName = defaultAppName(resolved);
++  return (_floo as any)({ ...resolved, appName, ...sharedResources(resolved, appName) });
++}
+diff --git a/packages/floo/tsconfig.json b/packages/floo/tsconfig.json
+new file mode 100644
+index 00000000..bb63d2fc
+--- /dev/null
++++ b/packages/floo/tsconfig.json
+@@ -0,0 +1,11 @@
++{
++  "extends": "../../tsconfig.json",
++  "compilerOptions": {
++    "module": "ESNext",
++    "moduleResolution": "bundler",
++    "outDir": "./dist",
++    "rootDir": "./src"
++  },
++  "include": ["src/**/*"],
++  "exclude": ["node_modules", "dist"]
++}
+diff --git a/packages/floo/tsup.config.ts b/packages/floo/tsup.config.ts
+new file mode 100644
+index 00000000..2c91d81f
+--- /dev/null
++++ b/packages/floo/tsup.config.ts
+@@ -0,0 +1,10 @@
++import { defineConfig } from 'tsup'
++
++export default defineConfig({
++  entry: ['src/index.ts'],
++  format: ['cjs', 'esm'],
++  dts: true,
++  splitting: false,
++  sourcemap: true,
++  clean: true,
++})
+diff --git a/packages/floo/vitest.config.ts b/packages/floo/vitest.config.ts
+new file mode 100644
+index 00000000..24127bc1
+--- /dev/null
++++ b/packages/floo/vitest.config.ts
+@@ -0,0 +1,23 @@
++import { defineConfig } from 'vitest/config'
++import path from 'path'
++
++export default defineConfig({
++  test: {
++    globals: true,
++    environment: 'node',
++    coverage: {
++      reporter: ['text', 'json', 'html'],
++      exclude: [
++        'node_modules/',
++        'dist/',
++        '**/*.d.ts',
++        '**/*.config.*'
++      ]
++    }
++  },
++  resolve: {
++    alias: {
++      '@': path.resolve(__dirname, './src')
++    }
++  }
++})
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 0aa1bb00..e109e46f 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1753,6 +1753,43 @@ importers:
+         specifier: ^1.0.0
+         version: 1.6.1(@types/node@20.19.5)(jsdom@23.2.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))(terser@5.43.1)
+ 
++  packages/floo:
++    dependencies:
++      '@computesdk/provider':
++        specifier: workspace:*
++        version: link:../provider
++      computesdk:
++        specifier: workspace:*
++        version: link:../computesdk
++      floo-sandbox:
++        specifier: ^0.7.0
++        version: 0.7.0
++    devDependencies:
++      '@computesdk/test-utils':
++        specifier: workspace:*
++        version: link:../test-utils
++      '@types/node':
++        specifier: ^20.0.0
++        version: 20.19.41
++      '@vitest/coverage-v8':
++        specifier: ^1.0.0
++        version: 1.6.1(vitest@1.6.1(@types/node@20.19.41)(jsdom@23.2.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))(terser@5.43.1))
++      eslint:
++        specifier: ^8.37.0
++        version: 8.57.1
++      rimraf:
++        specifier: ^5.0.0
++        version: 5.0.10
++      tsup:
++        specifier: ^8.0.0
++        version: 8.5.1(jiti@2.7.0)(postcss@8.5.6)(tsx@4.20.3)(typescript@5.9.3)(yaml@2.9.1)
++      typescript:
++        specifier: ^5.0.0
++        version: 5.9.3
++      vitest:
++        specifier: ^1.0.0
++        version: 1.6.1(@types/node@20.19.41)(jsdom@23.2.0(bufferutil@4.1.0)(utf-8-validate@6.0.6))(terser@5.43.1)
++
+   packages/freestyle:
+     dependencies:
+       '@computesdk/provider':
+@@ -8870,6 +8907,10 @@ packages:
+   flatted@3.3.3:
+     resolution: {integrity: sha512-GX+ysw4PBCz0PzosHDepZGANEuFCMLrnRTiEy9McGjmkCQYwRq4A/X786G/fjM/+OjsWSU1ZrY5qyARZmO/uwg==}
+ 
++  floo-sandbox@0.7.0:
++    resolution: {integrity: sha512-iid6TAcTLoY8NTxDKxTWrebvR9006xorp+B8LYG63U0wjjYXUd/VmFpuw5HD6mI7X+PiAJbGIC04GSjewubinw==}
++    engines: {node: '>=22.19.0'}
++
+   follow-redirects@1.15.11:
+     resolution: {integrity: sha512-deG2P0JfjrTxl50XGCDyfI97ZGVCxIpfKYmfyrQ54n5FO/0gfIES8C/Psl6kWVDolizcaaxZJnTS0QSMxvnsBQ==}
+     engines: {node: '>=4.0'}
+@@ -17226,6 +17267,8 @@ snapshots:
+ 
+   flatted@3.3.3: {}
+ 
++  floo-sandbox@0.7.0: {}
++
+   follow-redirects@1.15.11: {}
+ 
+   follow-redirects@1.16.3: {}
+diff --git a/skills/floo-sandbox/SKILL.md b/skills/floo-sandbox/SKILL.md
+new file mode 100644
+index 00000000..d0219e47
+--- /dev/null
++++ b/skills/floo-sandbox/SKILL.md
+@@ -0,0 +1,34 @@
++---
++name: floo-sandbox
++description: "floo sandbox adapter for ComputeSDK: Firecracker micro-VM sandboxes with persistent processes, pause/resume, memory snapshots and volumes. Use for @computesdk/floo in a direct SDK integration."
++---
++
++<!-- Generated by scripts/generate-sandbox-skills.mjs -->
++# `@computesdk/floo` sandboxes
++
++## Direct SDK
++
++1. Run `npm install computesdk @computesdk/floo`.
++2. Read the [adapter README](https://github.com/computesdk/computesdk/blob/main/packages/floo/README.md) for prerequisites, credentials, the provider factory, example code and limitations.
++3. Import the factory from `@computesdk/floo`. Use `compute({ provider: adapter })` from `computesdk` for a scoped client, or follow the provider's factory example.
++4. Create with `client.instances.create()`, run the workload, and destroy the sandbox when finished.
++
++Example from the adapter README. Configure the provider as described there before running it.
++
++```typescript
++import { compute } from 'computesdk';
++import { floo } from '@computesdk/floo';
++
++compute.setConfig({
++  provider: floo({ apiKey: process.env.FLOO_API_KEY }),
++});
++
++const sandbox = await compute.instances.create();
++
++const result = await sandbox.runCommand('node -e "console.log(6 * 7)"');
++console.log(result.stdout); // 42
++
++await sandbox.destroy();
++```
++
++Use the `computesdk` skill for the common direct SDK workflow.
+-- 
+2.53.0
+
+
+From 88e96d06f3c11b1c0b10a8d215c2afd568934350 Mon Sep 17 00:00:00 2001
+From: Patrick Donohoe <patrick@getfloo.com>
+Date: Wed, 16 Dec 2026 23:06:50 -0500
+Subject: [PATCH 2/3] floo: support list
+
+---
+ docs/providers/floo.md                     |  2 +-
+ packages/floo/README.md                    |  2 +-
+ packages/floo/src/__tests__/create.test.ts | 13 +++++++++++--
+ packages/floo/src/index.ts                 | 10 ++++++++--
+ 4 files changed, 21 insertions(+), 6 deletions(-)
+
+diff --git a/docs/providers/floo.md b/docs/providers/floo.md
+index 12a407e3..76c695a3 100644
+--- a/docs/providers/floo.md
++++ b/docs/providers/floo.md
+@@ -100,4 +100,4 @@ Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl
+ - **Volumes** mount at create through ComputeSDK's unified `volumes` option.
+ - **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
+ - **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
+-- `list()` is not supported.
++- **Listing:** `list()` returns the provider's own sandboxes, those of its floo app that have not finished, newest first.
+diff --git a/packages/floo/README.md b/packages/floo/README.md
+index 86d45b91..ebb07c4d 100644
+--- a/packages/floo/README.md
++++ b/packages/floo/README.md
+@@ -75,7 +75,7 @@ Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl
+ - **Volumes** mount at create through ComputeSDK's unified `volumes` option.
+ - **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
+ - **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
+-- `list()` is not supported.
++- **Listing:** `list()` returns the provider's own sandboxes, those of its floo app that have not finished, newest first.
+ 
+ ## Testing
+ 
+diff --git a/packages/floo/src/__tests__/create.test.ts b/packages/floo/src/__tests__/create.test.ts
+index b3cf07f6..ae7b6a13 100644
+--- a/packages/floo/src/__tests__/create.test.ts
++++ b/packages/floo/src/__tests__/create.test.ts
+@@ -1,7 +1,8 @@
+ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+ 
+ // Spies on floo-sandbox's client, to check what the provider passes to create without a real sandbox.
+-const { mockCreate, mockFromName, mockFromRegistry } = vi.hoisted(() => ({
++const { mockCreate, mockFromName, mockFromRegistry, mockList } = vi.hoisted(() => ({
++  mockList: vi.fn(),
+   mockCreate: vi.fn(),
+   mockFromName: vi.fn(),
+   mockFromRegistry: vi.fn(),
+@@ -16,7 +17,10 @@ vi.mock('floo-sandbox', () => {
+       fromRegistry: (...args: unknown[]) => { mockFromRegistry(...args); return { tag: args[0] }; },
+       fromId: (id: string) => ({ imageId: id }),
+     };
+-    sandboxes = { create: async (...args: unknown[]) => { mockCreate(...args); return { sandboxId: 'sb_1' }; } };
++    sandboxes = {
++      create: async (...args: unknown[]) => { mockCreate(...args); return { sandboxId: 'sb_1' }; },
++      list: async function* (...args: unknown[]) { mockList(...args); yield { sandboxId: 'sb_2' }; yield { sandboxId: 'sb_1' }; },
++    };
+   }
+   return { FlooClient, NotFoundError, SandboxFilesystemNotFoundError };
+ });
+@@ -69,4 +73,9 @@ describe('create', () => {
+     expect(b).toMatch(/^computesdk-[0-9a-f]{8}$/);
+     expect(a).not.toBe(b);
+   });
++  it("lists the sandboxes of the provider's own app, newest first", async () => {
++    const listed = await floo({ apiKey: 'k', appName: 'a6' }).sandbox.list();
++    expect(mockList).toHaveBeenCalledWith({ appId: 'app_1' });
++    expect(listed.map((s: any) => s.sandboxId)).toEqual(['sb_2', 'sb_1']);
++  });
+ });
+diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
+index 3064d5e2..f88955db 100644
+--- a/packages/floo/src/index.ts
++++ b/packages/floo/src/index.ts
+@@ -295,8 +295,14 @@ const _floo = defineProvider<any, any>({
+           throw error;
+         }
+       },
+-      list: async () => {
+-        throw new Error('floo provider does not list sandboxes through ComputeSDK');
++      // The provider's own sandboxes: those of its floo app that have not finished, newest first.
++      list: async (config: any) => {
++        const app = await config._getApp();
++        const found = [];
++        for await (const sandbox of config._getClient().sandboxes.list({ appId: app.appId })) {
++          found.push({ instance: sandbox, instanceId: sandbox.sandboxId });
++        }
++        return found;
+       },
+       destroy: async (config: any, sandboxId: string) => {
+         try {
+-- 
+2.53.0
+
+
+From 7db5838221e666fe747504957be291e3e4214f1b Mon Sep 17 00:00:00 2001
+From: Patrick Donohoe <patrick@getfloo.com>
+Date: Thu, 17 Dec 2026 13:07:49 -0500
+Subject: [PATCH 3/3] floo: default image has the network and FUSE tools
+
+---
+ docs/providers/floo.md                     |  2 +-
+ packages/floo/README.md                    |  2 +-
+ packages/floo/src/__tests__/create.test.ts | 10 ++++++++--
+ packages/floo/src/index.ts                 | 17 ++++++++++++++---
+ 4 files changed, 24 insertions(+), 7 deletions(-)
+
+diff --git a/docs/providers/floo.md b/docs/providers/floo.md
+index 76c695a3..3993ab98 100644
+--- a/docs/providers/floo.md
++++ b/docs/providers/floo.md
+@@ -96,7 +96,7 @@ Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl
+ - **Lifetime:** at most 24 hours on Pro, Team and Enterprise, and one hour on Starter. On Starter, pass `persistent: false` and a `timeout` of an hour or less. There is no API to extend a running sandbox.
+ - **Pause and resume** are on the instance handle: `sandbox.getInstance().pause()` / `.resume()`.
+ - **Snapshots** are memory snapshots: the source keeps running, and `create({ snapshotId })` restores one, processes included. A snapshot expires by itself.
+-- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22`.
++- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22` plus iproute2, iptables, fuse3 and fuse-overlayfs; floo builds it once per host on first use (about 30 s), then creates start from the cache.
+ - **Volumes** mount at create through ComputeSDK's unified `volumes` option.
+ - **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
+ - **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
+diff --git a/packages/floo/README.md b/packages/floo/README.md
+index ebb07c4d..4dbe6831 100644
+--- a/packages/floo/README.md
++++ b/packages/floo/README.md
+@@ -71,7 +71,7 @@ Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl
+ - **Lifetime:** at most 24 hours on Pro, Team and Enterprise, and one hour on Starter. On Starter, pass `persistent: false` and a `timeout` of an hour or less. There is no API to extend a running sandbox.
+ - **Pause and resume** are on the instance handle: `sandbox.getInstance().pause()` / `.resume()`.
+ - **Snapshots** are memory snapshots: the source keeps running, and `create({ snapshotId })` restores one, processes included. A snapshot expires by itself.
+-- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22`.
++- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22` plus iproute2, iptables, fuse3 and fuse-overlayfs; floo builds it once per host on first use (about 30 s), then creates start from the cache.
+ - **Volumes** mount at create through ComputeSDK's unified `volumes` option.
+ - **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
+ - **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
+diff --git a/packages/floo/src/__tests__/create.test.ts b/packages/floo/src/__tests__/create.test.ts
+index ae7b6a13..e03435a2 100644
+--- a/packages/floo/src/__tests__/create.test.ts
++++ b/packages/floo/src/__tests__/create.test.ts
+@@ -14,7 +14,12 @@ vi.mock('floo-sandbox', () => {
+   class FlooClient {
+     apps = { fromName: async (...args: unknown[]) => { mockFromName(...args); return { appId: 'app_1' }; } };
+     images = {
+-      fromRegistry: (...args: unknown[]) => { mockFromRegistry(...args); return { tag: args[0] }; },
++      fromRegistry: (...args: unknown[]) => {
++        mockFromRegistry(...args);
++        const image: any = { tag: args[0] };
++        image.dockerfileCommands = (commands: string[]) => ({ ...image, commands });
++        return image;
++      },
+       fromId: (id: string) => ({ imageId: id }),
+     };
+     sandboxes = {
+@@ -25,7 +30,7 @@ vi.mock('floo-sandbox', () => {
+   return { FlooClient, NotFoundError, SandboxFilesystemNotFoundError };
+ });
+ 
+-import { floo, DEFAULT_IMAGE } from '../index';
++import { floo, DEFAULT_IMAGE, DEFAULT_IMAGE_SETUP } from '../index';
+ 
+ describe('create', () => {
+   beforeEach(() => {
+@@ -50,6 +55,7 @@ describe('create', () => {
+   it('boots the default image and creates the app if missing', async () => {
+     await floo({ apiKey: 'k', appName: 'a2' }).sandbox.create();
+     expect(mockFromRegistry).toHaveBeenCalledWith(DEFAULT_IMAGE);
++    expect(mockCreate.mock.calls[0][1].commands).toEqual(DEFAULT_IMAGE_SETUP);
+     expect(mockFromName).toHaveBeenCalledWith('a2', { createIfMissing: true });
+   });
+ 
+diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
+index f88955db..055c9e54 100644
+--- a/packages/floo/src/index.ts
++++ b/packages/floo/src/index.ts
+@@ -36,8 +36,16 @@ const env = (key: string): string | undefined =>
+   (typeof process !== 'undefined' ? process.env?.[key] : undefined) || undefined;
+ 
+ export const FLOO_API_URL = 'https://api.getfloo.com';
+-/** Prebuilt on floo hosts, so a default create pulls nothing. */
++/** The default image's base: Node 22 with git, curl and openssl. */
+ export const DEFAULT_IMAGE = 'node:22';
++/**
++ * What the default image adds to `node:22`: what a Linux host has for its network and file
++ * systems (ip, iptables, fusermount, fuse-overlayfs), as floo's own default image has. floo
++ * builds it once per host, on first use, and caches it.
++ */
++export const DEFAULT_IMAGE_SETUP = [
++  'RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables fuse3 fuse-overlayfs && rm -rf /var/lib/apt/lists/*',
++];
+ const DEFAULT_TIMEOUT_MS = 15 * 60_000;
+ 
+ /**
+@@ -177,7 +185,9 @@ function looksLikeImageId(source: string): boolean {
+ async function loadImage(client: FlooClient, source: string | undefined): Promise<any> {
+   return source && looksLikeImageId(source)
+     ? client.images.fromId(source)
+-    : client.images.fromRegistry(source ?? DEFAULT_IMAGE);
++    : source
++      ? client.images.fromRegistry(source)
++      : client.images.fromRegistry(DEFAULT_IMAGE).dockerfileCommands(DEFAULT_IMAGE_SETUP);
+ }
+ 
+ /** The directory a command starts in, probed once per sandbox, so `writeFile('a.txt')` and
+@@ -250,7 +260,8 @@ const _floo = defineProvider<any, any>({
+           return { instance: sandbox, instanceId: sandbox.sandboxId };
+         }
+         const source: string | undefined = snapshotId || templateId || imageTag;
+-        const cacheKey = source ?? DEFAULT_IMAGE;
++        // The default image is not bare `node:22`, so it caches apart from an explicit one.
++        const cacheKey = source ?? '';
+         let image = config._imageCache.get(cacheKey);
+         if (!image) {
+           image = loadImage(client, source);
+-- 
+2.53.0
+
+
+From f15f20b7924aae19dd564b632b0d8ae4a216ef46 Mon Sep 17 00:00:00 2001
+From: Patrick Donohoe <patrick@getfloo.com>
+Date: Fri, 18 Dec 2026 18:50:02 +0000
+Subject: [PATCH 4/4] floo: reuse the handle of a sandbox this process made
+
+destroy, snapshot and getById by id used to ask floo for the sandbox again
+(a session call) before acting on it. A sandbox the provider created is now
+kept by id until it is destroyed, so those calls go straight to it.
+---
+ packages/floo/src/__tests__/create.test.ts | 21 ++++++++++++---
+ packages/floo/src/index.ts                 | 30 +++++++++++++---------
+ 2 files changed, 36 insertions(+), 15 deletions(-)
+
+diff --git a/packages/floo/src/__tests__/create.test.ts b/packages/floo/src/__tests__/create.test.ts
+index e03435a..7f8f909 100644
+--- a/packages/floo/src/__tests__/create.test.ts
++++ b/packages/floo/src/__tests__/create.test.ts
+@@ -1,8 +1,10 @@
+ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+ 
+ // Spies on floo-sandbox's client, to check what the provider passes to create without a real sandbox.
+-const { mockCreate, mockFromName, mockFromRegistry, mockList } = vi.hoisted(() => ({
++const { mockCreate, mockFromName, mockFromRegistry, mockList, mockFromId, mockTerminate } = vi.hoisted(() => ({
+   mockList: vi.fn(),
++  mockFromId: vi.fn(),
++  mockTerminate: vi.fn(),
+   mockCreate: vi.fn(),
+   mockFromName: vi.fn(),
+   mockFromRegistry: vi.fn(),
+@@ -23,7 +25,8 @@ vi.mock('floo-sandbox', () => {
+       fromId: (id: string) => ({ imageId: id }),
+     };
+     sandboxes = {
+-      create: async (...args: unknown[]) => { mockCreate(...args); return { sandboxId: 'sb_1' }; },
++      create: async (...args: unknown[]) => { mockCreate(...args); return { sandboxId: 'sb_1', terminate: async () => mockTerminate('sb_1') }; },
++      fromId: async (id: string) => { mockFromId(id); return { sandboxId: id, terminate: async () => mockTerminate(id) }; },
+       list: async function* (...args: unknown[]) { mockList(...args); yield { sandboxId: 'sb_2' }; yield { sandboxId: 'sb_1' }; },
+     };
+   }
+@@ -34,7 +37,7 @@ import { floo, DEFAULT_IMAGE, DEFAULT_IMAGE_SETUP } from '../index';
+ 
+ describe('create', () => {
+   beforeEach(() => {
+-    mockCreate.mockReset(); mockFromName.mockReset(); mockFromRegistry.mockReset();
++    mockCreate.mockReset(); mockFromName.mockReset(); mockFromRegistry.mockReset(); mockFromId.mockReset(); mockTerminate.mockReset();
+     for (const key of ['FLOO_API_KEY', 'FLOO_API_URL', 'FLOO_ORG_ID', 'FLOO_APP_NAME']) vi.stubEnv(key, '');
+   });
+   afterEach(() => { vi.unstubAllEnvs(); });
+@@ -84,4 +87,16 @@ describe('create', () => {
+     expect(mockList).toHaveBeenCalledWith({ appId: 'app_1' });
+     expect(listed.map((s: any) => s.sandboxId)).toEqual(['sb_2', 'sb_1']);
+   });
++
++  it('destroys a sandbox it made with the handle it has, and asks floo only for one it did not make', async () => {
++    const compute = floo({ apiKey: 'k', appName: 'a7' });
++    const sandbox = await compute.sandbox.create();
++    await sandbox.destroy();
++    expect(mockFromId).not.toHaveBeenCalled();
++    expect(mockTerminate).toHaveBeenCalledWith('sb_1');
++    const other = await compute.sandbox.getById('sb_9');
++    await other!.destroy();
++    expect(mockFromId).toHaveBeenCalledWith('sb_9');
++    expect(mockTerminate).toHaveBeenCalledWith('sb_9');
++  });
+ });
+diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
+index 055c9e5..7c34f81 100644
+--- a/packages/floo/src/index.ts
++++ b/packages/floo/src/index.ts
+@@ -113,6 +113,17 @@ const sharedByKey = new Map<string, Shared>();
+ /** Ids of memory snapshots this process took: `create` restores these, not images. */
+ const memorySnapshots = new Set<string>();
+ 
++/** The sandboxes this process made, by id, until destroyed: a later call by id (destroy, snapshot,
++ *  getById) uses the handle it already has instead of asking floo for the sandbox again. */
++const madeHere = new Map<string, any>();
++function made(sandbox: any): { instance: any; instanceId: string } {
++  madeHere.set(sandbox.sandboxId, sandbox);
++  return { instance: sandbox, instanceId: sandbox.sandboxId };
++}
++async function sandboxById(config: any, sandboxId: string): Promise<any> {
++  return madeHere.get(sandboxId) ?? config._getClient().sandboxes.fromId(sandboxId);
++}
++
+ function sharedResources(config: FlooConfig, appName: string): Shared {
+   const key = JSON.stringify([config.apiKey, config.apiUrl, config.orgId, appName]);
+   const existing = sharedByKey.get(key);
+@@ -251,13 +262,11 @@ const _floo = defineProvider<any, any>({
+         if (snapshotId && memorySnapshots.has(snapshotId)) {
+           // A restore keeps the snapshot's image, env, network and timeout; floo takes nothing else.
+           const snapshot = await client.sandboxSnapshots.fromId(snapshotId);
+-          const sandbox = await client.sandboxes.experimentalFromSnapshot(snapshot);
+-          return { instance: sandbox, instanceId: sandbox.sandboxId };
++          return made(await client.sandboxes.experimentalFromSnapshot(snapshot));
+         }
+         const app = await config._getApp();
+         if (preset && !snapshotId) {
+-          const sandbox = await createFromPreset(config, options, preset);
+-          return { instance: sandbox, instanceId: sandbox.sandboxId };
++          return made(await createFromPreset(config, options, preset));
+         }
+         const source: string | undefined = snapshotId || templateId || imageTag;
+         // The default image is not bare `node:22`, so it caches apart from an explicit one.
+@@ -294,13 +303,11 @@ const _floo = defineProvider<any, any>({
+           }
+           params.volumes = map;
+         }
+-        const sandbox = await client.sandboxes.create(app, await image, params);
+-        return { instance: sandbox, instanceId: sandbox.sandboxId };
++        return made(await client.sandboxes.create(app, await image, params));
+       },
+       getById: async (config: any, sandboxId: string) => {
+         try {
+-          const sandbox = await config._getClient().sandboxes.fromId(sandboxId);
+-          return { instance: sandbox, instanceId: sandboxId };
++          return { instance: await sandboxById(config, sandboxId), instanceId: sandboxId };
+         } catch (error) {
+           if (error instanceof NotFoundError) return null;
+           throw error;
+@@ -317,11 +324,11 @@ const _floo = defineProvider<any, any>({
+       },
+       destroy: async (config: any, sandboxId: string) => {
+         try {
+-          const sandbox = await config._getClient().sandboxes.fromId(sandboxId);
+-          await sandbox.terminate();
++          await (await sandboxById(config, sandboxId)).terminate();
+         } catch (error) {
+           if (!(error instanceof NotFoundError)) throw error;
+         }
++        madeHere.delete(sandboxId);
+       },
+       // A command that runs and exits nonzero returns its exit code; a failed API call throws.
+       runCommand: async (sandbox: any, command: string, options: any = {}) => {
+@@ -393,8 +400,7 @@ const _floo = defineProvider<any, any>({
+     // stops the source's machine instead.
+     snapshot: {
+       create: async (config: any, sandboxId: string) => {
+-        const sandbox = await config._getClient().sandboxes.fromId(sandboxId);
+-        const snapshot = await sandbox.experimentalSnapshot();
++        const snapshot = await (await sandboxById(config, sandboxId)).experimentalSnapshot();
+         memorySnapshots.add(snapshot.snapshotId);
+         return { id: snapshot.snapshotId, snapshot, provider: 'floo', createdAt: new Date() };
+       },
+-- 
+2.43.0
+
