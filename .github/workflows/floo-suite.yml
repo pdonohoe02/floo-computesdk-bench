@@ -25,6 +25,9 @@ on:
         description: "computesdk/computesdk ref to patch (default main)"
         required: false
         default: 'main'
+      uv_threadpool:
+        description: "UV_THREADPOOL_SIZE for the bench process (empty = Node's default, 4)"
+        required: false
       floo_sandbox:
         description: "floo-sandbox to run on: an npm range, or a tarball in vendor/ as file:<path from the checkout>"
         required: false
@@ -195,6 +198,7 @@ jobs:
           log="floo-ci-out/logs/${{ matrix.name }}.log"
           for kv in ${{ matrix.env }}; do export "$kv"; done
           export BURST_COUNT="${{ github.event.inputs.burst_count || '1000' }}"
+          if [ -n "${{ github.event.inputs.uv_threadpool }}" ]; then export UV_THREADPOOL_SIZE="${{ github.event.inputs.uv_threadpool }}"; fi
           # The docker preset for ci-capabilities comes from the benchmarks patch (getCiSandboxOptions).
           set +e
           NODE_OPTIONS="--import $GITHUB_WORKSPACE/bench/floo-ci/direct-probe.mjs --import $GITHUB_WORKSPACE/bench/floo-ci/loop-probe.mjs" timeout "${{ matrix.minutes }}m" \
