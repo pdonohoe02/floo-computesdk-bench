@@ -31,6 +31,8 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+        continue-on-error: true
       - run: npx tsx floo-ci/guest-probe.mts 2>&1
       - if: always()
+        continue-on-error: true
         run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt /tmp
