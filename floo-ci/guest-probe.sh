@@ -72,6 +72,21 @@ if n > 1:
     os.waitpid(pid, 0)
     print("WAKE cross_cpu_after_1ms_idle_roundtrip_us=%.1f" % (tot / 2000 * 1e6))
 PY
+
+# Does the machine's own I/O (firecracker's threads, on the host) eat the guest's CPU limit? A CPU loop
+# on the last vCPU alone, then beside disk writes that bypass the guest's cache (each one a VMM job).
+if [ $N -gt 1 ]; then
+  L=$((N-1))
+  loop() { taskset -c $L python3 -c 'import time;s=time.perf_counter();x=0
+for i in range(30000000): x+=i
+print(int((time.perf_counter()-s)*1000))'; }
+  echo "VMM loop_alone_ms=$(loop) loop_alone2_ms=$(loop)"
+  ( for i in 1 2 3 4 5 6; do taskset -c 0 dd if=/dev/zero of=/root/vmm.bin bs=1M count=512 oflag=direct conv=fsync 2>/dev/null; done ) & io=$!
+  sleep 0.3; a=($(st))
+  echo "VMM loop_beside_direct_writes_ms=$(loop) loop2_ms=$(loop) steal_ticks_during=$(b=($(st)); echo $((b[3]-a[3])))"
+  wait $io; rm -f /root/vmm.bin
+  s0=$(date +%s%N); taskset -c 0 dd if=/dev/zero of=/root/vmm.bin bs=1M count=1024 oflag=direct conv=fsync 2>/dev/null; echo "VMM direct_write_1G_ms=$(( ($(date +%s%N)-s0)/1000000 ))"; rm -f /root/vmm.bin
+fi
 if [ "${FSIO:-1}" = 1 ]; then
   sed 's#/tmp/bench.db#/dev/shm/bench.db#' /root/fs-io-workload.js > /root/fs-io-shm.js
   sed 's#/tmp/bench.db#/root/bench.db#' /root/fs-io-workload.js > /root/fs-io-root.js
