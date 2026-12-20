@@ -17,7 +17,11 @@ tls.connect = function (...args) {
   const key = `${where}:${o.port ?? '?'}`;
   tally.tls[key] = (tally.tls[key] ?? 0) + 1;
   if (tally.tls[key] <= 3) say(`tls connect ${key}`);
-  return connect.apply(this, args);
+  const t0 = performance.now(), start = now();
+  const socket = connect.apply(this, args);
+  // Handshake time per connection: "[direct-probe] <iso> handshake <host:port> ms=<ms> start=<iso>".
+  socket.once('secureConnect', () => say(`handshake ${key} ms=${(performance.now() - t0).toFixed(1)} start=${start}`));
+  return socket;
 };
 syncBuiltinESMExports();
 
@@ -28,6 +32,12 @@ globalThis.fetch = function (input, init) {
   if (url.startsWith(api)) {
     const call = url.slice(api.length).replace(/\?.*$/, '');
     tally.api[call] = (tally.api[call] ?? 0) + 1;
+    // Each API call's time to its answer: "[direct-probe] <iso> api <call> status=<n> ms=<ms> start=<iso>".
+    const t0 = performance.now(), start = now();
+    return fetch0.call(this, input, init).then((response) => {
+      say(`api ${call} status=${response.status} ms=${(performance.now() - t0).toFixed(1)} start=${start}`);
+      return response;
+    });
   }
   return fetch0.call(this, input, init);
 };
@@ -57,3 +67,15 @@ try {
   };
   say(`parts: timing Host.call from ${dir}`);
 } catch (error) { say(`parts: not timed: ${error.message}`); }
+
+// Event-loop lag: once a second while it is over 20 ms, "[direct-probe] <iso> lag max=<ms>".
+{
+  let last = performance.now(), worst = 0, since = last;
+  const tick = setInterval(() => {
+    const t = performance.now();
+    worst = Math.max(worst, t - last - 10);
+    last = t;
+    if (t - since >= 250) { if (worst > 20) say(`lag max=${worst.toFixed(0)}`); worst = 0; since = t; }
+  }, 10);
+  tick.unref();
+}
