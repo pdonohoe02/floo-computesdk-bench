@@ -90,10 +90,11 @@ fi
 if [ "${FSIO:-1}" = 1 ]; then
   sed 's#/tmp/bench.db#/dev/shm/bench.db#' /root/fs-io-workload.js > /root/fs-io-shm.js
   sed 's#/tmp/bench.db#/root/bench.db#' /root/fs-io-workload.js > /root/fs-io-root.js
-  for mode in default fsync; do
+  for mode in ${FSIO_MODES:-default fsync}; do
     for where in tmp root shm; do
       s=/root/fs-io-workload.js; [ $where = shm ] && s=/root/fs-io-shm.js; [ $where = root ] && s=/root/fs-io-root.js
-      out=$(cd /root && BENCH_SUITE=fs-io BENCH_MODE=$mode node $s 2>&1 | tail -1)
+      out=$(cd /root && { TIMEFORMAT='%R %U %S'; time BENCH_SUITE=fs-io BENCH_MODE=$mode node $s > /root/fsio.out 2>&1; } 2> /root/fsio.time; tail -1 /root/fsio.out)
+      echo "FSIOTIME mode=$mode where=$where real_user_sys=$(cat /root/fsio.time) thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled 2>&1)"
       echo "FSIO mode=$mode where=$where $(echo "$out" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);const m=j.meta||{};const k=["sequentialInsertsMs","batchInsertsMs","rangeQueriesMs","likeQueriesMs","updatesMs","transactionInsertsMs","concurrentReadsMs"];console.log("total="+Math.round(j.metric.value)+" "+k.map(x=>x.replace("Ms","")+"="+Math.round(m[x]??j[x]??-1)).join(" "))}catch(e){console.log("unparsed "+d.slice(0,300))}})')"
     done
   done
