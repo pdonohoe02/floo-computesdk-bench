@@ -115,6 +115,9 @@ const DOCKER_DAEMON_JSON = JSON.stringify({
   'default-network-opts': { bridge: { 'com.docker.network.driver.mtu': '1400' } },
 });
 
+/** How long a preset create is made again while floo says the host restarts (floo-sandbox's own wait). */
+const RESTARTS_WITHIN_MS = 300_000;
+
 /** Create through floo's REST API with an image preset (FLOO_PRESET, e.g. docker), which
  *  floo-sandbox 0.4.0 cannot pass. The size is the smallest that holds the request, medium at
  *  least (presets need it); the machine stays attached for the sandbox's life so a daemon a
@@ -125,7 +128,7 @@ async function createFromPreset(config: any, options: any, preset: string): Prom
   const fit = FLOO_SIZES.find((s) => s.vcpus >= Math.max(cpu, 2) && s.memoryMiB >= Math.max(mem, 2048)) ?? LARGEST;
   const timeoutS = Math.min(86400, Math.ceil((options.timeout ?? config.timeout ?? DEFAULT_TIMEOUT_MS) / 1000));
   const url = `${(config.apiUrl ?? process.env.FLOO_API_URL ?? 'https://api.getfloo.com').replace(/\/+$/, '')}/v1/orgs/sandboxes`;
-  const response = await fetch(url, {
+  const send = () => fetch(url, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${config.apiKey ?? process.env.FLOO_API_KEY}`,
@@ -137,7 +140,17 @@ async function createFromPreset(config: any, options: any, preset: string): Prom
       ...(options.envs && Object.keys(options.envs).length > 0 ? { env: options.envs } : {}),
     }),
   });
-  const body: any = await response.json().catch(() => ({}));
+  // floo answers 503 SANDBOX_HOST_RESTARTING for a create it did not make while the host restarts
+  // for a release or builds the preset's image; floo-sandbox makes such a call again for up to
+  // 300 s, so this does too (2026-12-20: a release's restart failed 2 of 3 os-capabilities creates).
+  const began = Date.now();
+  let response = await send();
+  let body: any = await response.json().catch(() => ({}));
+  while (response.status === 503 && body?.detail?.code === 'SANDBOX_HOST_RESTARTING' && Date.now() - began < RESTARTS_WITHIN_MS) {
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    response = await send();
+    body = await response.json().catch(() => ({}));
+  }
   if (!response.ok) throw new Error(`floo preset create ${response.status}: ${JSON.stringify(body).slice(0, 300)}`);
   const id = body?.data?.id ?? body?.id;
   const sandbox = await config._client.sandboxes.fromId(id);
