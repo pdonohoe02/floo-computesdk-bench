@@ -8,10 +8,10 @@ now() { date +%s%N; }
 ms() { echo $(( ($(now) - $1) / 1000000 )); }
 echo "FACT fsync_bin=$(command -v fsync || echo none) root=$(findmnt -no SOURCE,FSTYPE,OPTIONS -T /root | head -1) upper=$(findmnt -no SOURCE,FSTYPE,OPTIONS -T /run/disk/upper | head -1)"
 echo "FACT disks: $(for d in /sys/block/vd*; do printf '%s cache=%s rot=%s nr_req=%s wbt=%s; ' $(basename $d) "$(cat $d/queue/write_cache 2>/dev/null)" "$(cat $d/queue/rotational)" "$(cat $d/queue/nr_requests)" "$(cat $d/queue/wbt_lat_usec 2>/dev/null)"; done)"
-echo "FACT disk_mount=$(findmnt -no SOURCE,FSTYPE,OPTIONS /run/disk 2>&1 | head -1) image=$(findmnt -no SOURCE,FSTYPE,OPTIONS /run/image 2>&1 | head -1)"
+echo "FACT dirty_now=$(sysctl -n vm.dirty_ratio vm.dirty_background_ratio vm.dirty_bytes | tr '\\n' ' ') disk_mount=$(findmnt -no SOURCE,FSTYPE,OPTIONS /run/disk 2>&1 | head -1) image=$(findmnt -no SOURCE,FSTYPE,OPTIONS /run/image 2>&1 | head -1)"
 FSYNC='((command -v fsync >/dev/null 2>&1 && fsync "$f") || sync)'
 for r in 1 2 3 4; do
-  if [ $r -ge 3 ]; then for q in /sys/block/vd*/queue; do echo none > $q/scheduler; echo 0 > $q/rotational; done; fi
+  if [ $r -ge 3 ]; then sysctl -qw vm.dirty_ratio=60 vm.dirty_background_ratio=30 vm.dirty_expire_centisecs=3000; fi
   d=/root/b$r; mkdir -p $d/small; cd $d/small
   s=$(now); for i in $(seq 1 100); do f=f$i && head -c 65536 /dev/zero > "$f" && eval "$FSYNC" || exit 1; done; bench=$(ms $s)
   s=$(now); for i in $(seq 1 100); do head -c 65536 /dev/zero > g$i; done; noflush=$(ms $s)
