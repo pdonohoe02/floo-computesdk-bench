@@ -1,0 +1,21 @@
+# Diagnostic, read only: what 100 API calls at once cost a runner before floo answers
+# (floo-ci/conn-probe.mjs). Unauthenticated GET /health only.
+name: floo conn probe
+on:
+  push:
+    branches: [claude/project-thread-gee8qa]
+    paths: [floo-ci/conn-probe.mjs, .github/workflows/floo-conn-probe.yml]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node floo-ci/conn-probe.mjs
+      - run: PROBE_HOST=sandbox.getfloo.com node floo-ci/conn-probe.mjs
