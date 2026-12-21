@@ -3932,7 +3932,7 @@ packages:
 
   floo-sandbox@file:vendor/floo-sandbox-0.7.10.tgz:
     resolution: {integrity: sha512-gQG7B/h1GAJvByu7ozO57xz/UvW29S/mB4htovtVQHLs06lGGhnC2Fvdpj/brENH9N0bSkDKQWjbk9dN6wGblQ==, tarball: file:vendor/floo-sandbox-0.7.10.tgz}
-    version: 0.7.5
+    version: 0.7.10
     engines: {node: '>=22.19.0'}
 
   follow-redirects@1.16.3:
