@@ -21,6 +21,10 @@ on:
         description: "FLOO_PERSISTENT for the adapter ('1' default)"
         required: false
         default: '1'
+      floo_base_size:
+        description: "Base sandbox size to try as 'cpu,memoryMiB' (e.g. '2,4096'); empty for floo's default"
+        required: false
+        default: ''
 
 concurrency:
   # A soak-only run holds a sandbox for hours, so it queues apart from the other benches.
@@ -36,6 +40,7 @@ env:
   FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
   FLOO_API_URL: https://api.getfloo.com
   FLOO_PERSISTENT: ${{ github.event.inputs.floo_persistent || '1' }}
+  FLOO_BASE_SIZE: ${{ github.event.inputs.floo_base_size }}
 
 jobs:
   bench:
@@ -108,6 +113,7 @@ jobs:
           for kv in ${{ matrix.env }}; do export "$kv"; done
           export BURST_COUNT="${{ github.event.inputs.burst_count || '1000' }}"
           if [ -n "${{ matrix.preset }}" ]; then export FLOO_PRESET="${{ matrix.preset }}"; fi
+          if [ -n "$FLOO_BASE_SIZE" ]; then export FLOO_BASE_CPU="${FLOO_BASE_SIZE%%,*}" FLOO_BASE_MEMORY_MIB="${FLOO_BASE_SIZE#*,}"; fi
           set +e
           NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" timeout "${{ matrix.minutes }}m" \
             npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
