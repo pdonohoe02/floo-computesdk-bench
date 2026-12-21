@@ -15,7 +15,19 @@ echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 # Per-core speed now, so rounds on a busier host can be told apart.
 echo "CAL sha_1g_ms=$(ms sh -c 'head -c 1073741824 /dev/zero | openssl dgst -sha256')"
-if [ "${KIND%[0-9]}" = blk ]; then
+if [ "${KIND%[0-9]}" = perfwrite ]; then
+  apt-get install -y -q linux-perf >/root/apt.log 2>&1 || { apt-get update -q >/dev/null 2>&1; apt-get install -y -q linux-perf >>/root/apt.log 2>&1; }
+  echo -1 > /proc/sys/kernel/perf_event_paranoid; echo 0 > /proc/sys/kernel/kptr_restrict
+  for r in 1 2 3; do
+    s0=$(date +%s%N); perf record -e cpu-clock -F 9999 -a -g -o /root/w$r.data -- sh -c "head -c 268435456 /dev/zero > /root/seq.bin && sync" >/dev/null 2>&1
+    echo "PW r$r ms=$(( ($(date +%s%N) - s0) / 1000000 )) (under perf)"
+    rm -f /root/seq.bin; sync
+  done
+  perf report -i /root/w1.data --no-children --sort comm --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -8 | sed 's/^/PWCOMM /'
+  perf report -i /root/w1.data --no-children --sort sym --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -35 | sed 's/^/PWSYM /'
+  perf report -i /root/w1.data --children --sort sym --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -50 | sed 's/^/PWCHILD /'
+  perf report -i /root/w2.data --no-children --sort sym --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -20 | sed 's/^/PW2SYM /'
+elif [ "${KIND%[0-9]}" = blk ]; then
   for q in /sys/block/vd*/queue; do d=$(basename $(dirname $q)); echo "BLK $d $(cat /sys/block/$d/size)s segs=$(cat $q/max_segments) segsize=$(cat $q/max_segment_size) max_kb=$(cat $q/max_sectors_kb) hw_kb=$(cat $q/max_hw_sectors_kb) sched=$(cat $q/scheduler) nr=$(cat $q/nr_requests) rot=$(cat $q/rotational) wc=$(cat $q/write_cache 2>/dev/null)"; done
   echo "BLK mounts: $(grep -E ' / |/run/disk|/tmp ' /proc/mounts | tr '\n' ';')"
   echo "BLK dirty: ratio=$(cat /proc/sys/vm/dirty_ratio) bg=$(cat /proc/sys/vm/dirty_background_ratio) $(mi)"
