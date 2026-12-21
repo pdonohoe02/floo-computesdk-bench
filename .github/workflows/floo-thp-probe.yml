@@ -19,7 +19,7 @@ jobs:
       FLOO_APP_NAME: computesdk-bench
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
-      ROUNDS: 'cpuid:never,cpuid8:never'
+      ROUNDS: 'poll8:poll=200000,poll8:poll=1000000,poll2:poll=200000,poll2:poll=1000000,dax:poll=200000,dax:poll=1000000,dax:poll=200000,dax:poll=1000000,poll8:poll=1000000,poll8:poll=200000'
       PERF: ''
     steps:
       - uses: actions/checkout@v4

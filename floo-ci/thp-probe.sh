@@ -5,6 +5,7 @@ st() { awk '/^cpu /{print $2+$3, $4, $5, $6, $9}' /proc/stat; }
 vm() { awk '/^(pgfault|pgmajfault|thp_fault_alloc|thp_collapse_alloc|pgmigrate_success|compact_migrate_scanned|compact_stall|compact_daemon_wake|pswpout|pgsteal_kswapd|pgsteal_direct|kswapd_low_wmark_hit_quickly|workingset_refault_anon) /{printf "%s=%s ", $1, $2}' /proc/vmstat; }
 mi() { awk '/^(MemTotal|MemFree|AnonPages|AnonHugePages|Shmem):/{printf "%s=%dM ", $1, $2/1024}' /proc/meminfo; }
 case $THP in
+  poll=*) echo "${THP#poll=}" > /sys/module/haltpoll/parameters/guest_halt_poll_ns || echo "FACT poll write refused"; echo "FACT halt_poll: $(for f in /sys/module/haltpoll/parameters/*; do printf '%s=%s ' $(basename $f) $(cat $f); done)" ;;
   nocompact) echo never > /sys/kernel/mm/transparent_hugepage/enabled; echo 0 > /proc/sys/vm/compaction_proactiveness; echo 0 > /proc/sys/vm/watermark_boost_factor ;;
   *) echo "$THP" > /sys/kernel/mm/transparent_hugepage/enabled || echo "FACT thp write refused" ;;
 esac
@@ -14,7 +15,39 @@ echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 # Per-core speed now, so rounds on a busier host can be told apart.
 echo "CAL sha_1g_ms=$(ms sh -c 'head -c 1073741824 /dev/zero | openssl dgst -sha256')"
-if [ "${KIND%8}" = cpuid ]; then
+if [ "${KIND%[0-9]}" = poll ]; then
+  spawn() { python3 - "$@" <<'PY'
+import os, sys, time
+argv = sys.argv[1:]; n = 400; t = []
+for _ in range(n):
+    s = time.perf_counter(); pid = os.posix_spawn(argv[0], argv, os.environ); os.waitpid(pid, 0); t.append((time.perf_counter() - s) * 1e6)
+t.sort(); print("p50=%.0f p10=%.0f p90=%.0f" % (t[n//2], t[n//10], t[n*9//10]))
+PY
+  }
+  for r in 1 2; do
+    echo "POLL r$r spawn_true $(spawn /bin/true)"
+    echo "POLL r$r sh_x300_true_ms=$(ms sh -c 'for i in $(seq 300); do /bin/true; done')"
+    echo "POLL r$r cpu_single_4g_ms=$(ms sh -c 'dd if=/dev/zero bs=1M count=4096 2>/dev/null | openssl dgst -sha256')"
+    N=$(nproc); echo "POLL r$r cpu_multi_${N}x2g_ms=$(ms sh -c 'for i in $(seq 1 '$N'); do (dd if=/dev/zero bs=1M count=2048 2>/dev/null | openssl dgst -sha256) & done; wait')"
+    python3 - <<'PY'
+import os, time
+def run(gap):
+    r1, w1 = os.pipe(); r2, w2 = os.pipe(); n = 2000
+    pid = os.fork()
+    if pid == 0:
+        os.sched_setaffinity(0, {1})
+        for _ in range(n): os.read(r1, 1); os.write(w2, b"x")
+        os._exit(0)
+    os.sched_setaffinity(0, {0}); tot = 0.0
+    for _ in range(n):
+        if gap: time.sleep(gap)
+        s = time.perf_counter(); os.write(w1, b"x"); os.read(r2, 1); tot += time.perf_counter() - s
+    os.waitpid(pid, 0); return tot / n * 1e6
+print("POLL wake_rt_us busy=%.1f after_0.3ms=%.1f after_1ms=%.1f" % (run(0), run(0.0003), run(0.001)))
+PY
+  done
+  st0=($(st)); sleep 20; st1=($(st)); echo "POLL idle_20s busy_ticks=$(( st1[0]+st1[1]-st0[0]-st0[1] )) idle_ticks=$(( st1[2]-st0[2] ))"
+elif [ "${KIND%8}" = cpuid ]; then
   command -v gdb >/dev/null || apt-get install -y -q gdb >/dev/null 2>&1 || { apt-get update -q >/dev/null 2>&1; apt-get install -y -q gdb >/dev/null 2>&1; }
   LD=$(readlink -f /lib64/ld-linux-x86-64.so.2)
   echo "CPUID ld=$LD glibc=$(ldd --version | head -1)"
