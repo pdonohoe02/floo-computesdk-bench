@@ -4,7 +4,10 @@ on:
   push:
     branches: [claude/project-thread-x3vlbh]
     paths: [floo-ci/guest-probe.*, .github/workflows/floo-guest-probe.yml]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      sizes: { description: 'vCPU counts, one sandbox each', default: '1,2,8,1' }
+      node_only: { description: 'only what node -v costs', type: boolean, default: false }
 permissions:
   contents: read
 concurrency:
@@ -19,7 +22,8 @@ jobs:
       FLOO_APP_NAME: computesdk-bench
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
-      SIZES: '1,2,8,1'
+      SIZES: ${{ inputs.sizes || '1,2,8,1' }}
+      NODE_ONLY: ${{ inputs.node_only && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
