@@ -18,7 +18,7 @@ for (const [i, round] of rounds.entries()) {
       await sb.filesystem.writeFile('/root/fs-io-workload.js', file('../benchmarks/stealth/scripts/fs-io-workload.js'));
       await sb.filesystem.writeFile('/root/stdout.js', file('../benchmarks/stealth/scripts/fs-io-stdout.js'));
     }
-    const r = await sb.runCommand(`bash /root/thp-probe.sh ${thp} ${kind} 2>&1`, { timeout: 840_000 });
+    const r = await sb.runCommand(`PERF=${process.env.PERF ?? ""} bash /root/thp-probe.sh ${thp} ${kind} 2>&1`, { timeout: 840_000 });
     console.log(`==== round ${i + 1} ${kind} thp=${thp} ${sb.sandboxId} probe=${Date.now() - t0}ms\n${r.stdout}${r.stderr}`);
   } catch (e) {
     console.log(`==== round ${i + 1} ${kind} thp=${thp} failed: ${e}`);

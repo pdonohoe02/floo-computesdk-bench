@@ -19,7 +19,8 @@ jobs:
       FLOO_APP_NAME: computesdk-bench
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
-      ROUNDS: 'small:never,small:always,small:never,small:always,dax:never,dax:always,dax:never,dax:always'
+      ROUNDS: 'dax:never,dax:never,dax:never'
+      PERF: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

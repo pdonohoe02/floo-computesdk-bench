@@ -47,10 +47,24 @@ else
   ( p=($(st)); while sleep 2; do c=($(st)); t=$(( c[0]+c[1]+c[2]+c[3]+c[4] - p[0]-p[1]-p[2]-p[3]-p[4] )); [ $t -gt 0 ] || t=1
     echo "S usr=$(( (c[0]-p[0])*100/t )) sys=$(( (c[1]-p[1])*100/t )) idle=$(( (c[2]-p[2])*100/t )) steal=$(( (c[4]-p[4])*100/t )) $(vm)$(mi)"; p=("${c[@]}"); done ) > /root/samples.log &
   sampler=$!
+  if [ -n "$PERF" ]; then
+    t=$(date +%s); (apt-get install -y -q linux-perf >/root/apt.log 2>&1 || { apt-get update -q >/dev/null 2>&1 && apt-get install -y -q linux-perf >>/root/apt.log 2>&1; }); echo "PERF install_s=$(( $(date +%s) - t )) perf=$(ls /usr/bin/perf* 2>/dev/null | tr '\n' ' ') paranoid=$(cat /proc/sys/kernel/perf_event_paranoid) kptr=$(cat /proc/sys/kernel/kptr_restrict)"
+    echo 0 > /proc/sys/kernel/kptr_restrict 2>/dev/null; echo -1 > /proc/sys/kernel/perf_event_paranoid 2>/dev/null
+    PERFBIN=$(ls /usr/bin/perf_* /usr/bin/perf 2>/dev/null | head -1)
+  fi
+  cp /proc/interrupts /root/irq.before
   a=($(st)); va=$(vm)
+  [ -z "$PERFBIN" ] || { $PERFBIN record -e cpu-clock -F 499 -a -g -o /root/perf.data >/root/perf.log 2>&1 & perfpid=$!; }
   BENCH_ROOT=/tmp/opencode-provider-benchmark BENCH_PROVIDER=floo BENCH_REGION=unknown bash /root/dax-benchmark.sh > /root/build.log 2>&1
   b=($(st))
+  [ -z "$perfpid" ] || { kill -INT $perfpid; wait $perfpid; tail -3 /root/perf.log; }
   kill $sampler
+  awk 'NR==FNR{if(FNR>1){k=$1; s=0; for(i=2;i<=NF&&$i~/^[0-9]+$/;i++) s+=$i; b[k]=s}; next} FNR>1{k=$1; s=0; for(i=2;i<=NF&&$i~/^[0-9]+$/;i++) s+=$i; d=s-b[k]; if(d>1000) printf "IRQ %s %d\n", k, d}' /root/irq.before /proc/interrupts
+  if [ -f /root/perf.data ]; then
+    $PERFBIN report -i /root/perf.data --no-children --sort comm,dso --stdio 2>/dev/null | grep -v '^#' | grep -v '^$' | head -25 | sed 's/^/PCOMM /'
+    $PERFBIN report -i /root/perf.data --no-children --sort sym --stdio -g none 2>/dev/null | grep -v '^#' | grep -v '^$' | head -45 | sed 's/^/PSYM /'
+    $PERFBIN report -i /root/perf.data --no-children --sort sym --stdio -g caller,0.5,callee --percent-limit 3 2>/dev/null | grep -v '^$' | head -150 | sed 's/^/PCALL /'
+  fi
   grep -E '^BENCH_(PHASE|FAIL|ERROR)' /root/build.log | tr '\t' ' ' | tr '\n' ' '; echo
   grep -q '^BENCH_FAIL' /root/build.log && grep -v '^BENCH_' /root/build.log | tail -20
   echo "DAXCPU usr_ticks=$((b[0]-a[0])) sys_ticks=$((b[1]-a[1])) idle_ticks=$((b[2]-a[2])) steal_ticks=$((b[4]-a[4]))"
