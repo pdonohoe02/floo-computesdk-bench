@@ -54,6 +54,12 @@ else
   fi
   cp /proc/interrupts /root/irq.before
   a=($(st)); va=$(vm)
+  # During typecheck: how tsgo's memory is mapped (huge pages taken or not, and why).
+  ( while sleep 1; do pid=$(pgrep -n tsgo) && break; done; sleep 15
+    echo "SMAPS pid=$pid status: $(grep -E 'THP_enabled|VmRSS|Threads' /proc/$pid/status | tr -s ' \t' ' ' | tr '\n' ' ')"
+    awk '/^[0-9a-f]+-[0-9a-f]+ /{split($1,a,"-"); sz=strtonum("0x"a[2])-strtonum("0x"a[1]); n++; if(sz>=2097152) big++} /^AnonHugePages:/{ah+=$2} /^Anonymous:/{an+=$2} /^THPeligible: +1/{el++} /^VmFlags:.* nh/{nh++} /^VmFlags:.* hg/{hg++} END{printf "SMAPS vmas=%d vmas_ge_2m=%d thp_eligible=%d nh=%d hg=%d anon=%dM anon_huge=%dM\n", n, big, el, nh, hg, an/1024, ah/1024}' /proc/$pid/smaps
+    grep -B20 '^VmFlags' /proc/$pid/smaps | awk '/^[0-9a-f]+-/{r=$0} /^Anonymous:/{a=$2} /^THPeligible/{e=$2} /^VmFlags/{if(a>65536) print "SMAPS big", r, "anon="a"k", "eligible="e, $0}' | head -8
+  ) > /root/smaps.log 2>&1 &
   [ -z "$PERFBIN" ] || { $PERFBIN record -e cpu-clock -F 499 -a -g -o /root/perf.data >/root/perf.log 2>&1 & perfpid=$!; }
   BENCH_ROOT=/tmp/opencode-provider-benchmark BENCH_PROVIDER=floo BENCH_REGION=unknown bash /root/dax-benchmark.sh > /root/build.log 2>&1
   b=($(st))
@@ -61,10 +67,13 @@ else
   kill $sampler
   awk 'NR==FNR{if(FNR>1){k=$1; s=0; for(i=2;i<=NF&&$i~/^[0-9]+$/;i++) s+=$i; b[k]=s}; next} FNR>1{k=$1; s=0; for(i=2;i<=NF&&$i~/^[0-9]+$/;i++) s+=$i; d=s-b[k]; if(d>1000) printf "IRQ %s %d\n", k, d}' /root/irq.before /proc/interrupts
   if [ -f /root/perf.data ]; then
-    $PERFBIN report -i /root/perf.data --no-children --sort comm,dso --stdio 2>/dev/null | grep -v '^#' | grep -v '^$' | head -25 | sed 's/^/PCOMM /'
-    $PERFBIN report -i /root/perf.data --no-children --sort sym --stdio -g none 2>/dev/null | grep -v '^#' | grep -v '^$' | head -45 | sed 's/^/PSYM /'
-    $PERFBIN report -i /root/perf.data --no-children --sort sym --stdio -g caller,0.5,callee --percent-limit 3 2>/dev/null | grep -v '^$' | head -150 | sed 's/^/PCALL /'
+    $PERFBIN report -i /root/perf.data --no-children --sort dso --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -8 | sed 's/^/PDSO /'
+    $PERFBIN report -i /root/perf.data --no-children --sort sym --stdio -g none 2>/dev/null | grep -E '^ +[0-9].*\[k\]' | head -25 | sed 's/^/PSYM /'
+    for f in smp_call_function_many_cond __pv_queued_spin_lock_slowpath clear_page_erms do_user_addr_fault lzo1x_1_do_compress_safe; do
+      $PERFBIN report -i /root/perf.data --no-children --symbols=$f --stdio -G -g caller,0.5,callee,function,percent --percent-limit 0.2 2>/dev/null | grep -v '^#' | grep -v '^$' | head -45 | sed "s/^/PCALL $f /"
+    done
   fi
+  [ ! -f /root/smaps.log ] || cat /root/smaps.log
   grep -E '^BENCH_(PHASE|FAIL|ERROR)' /root/build.log | tr '\t' ' ' | tr '\n' ' '; echo
   grep -q '^BENCH_FAIL' /root/build.log && grep -v '^BENCH_' /root/build.log | tail -20
   echo "DAXCPU usr_ticks=$((b[0]-a[0])) sys_ticks=$((b[1]-a[1])) idle_ticks=$((b[2]-a[2])) steal_ticks=$((b[4]-a[4]))"
