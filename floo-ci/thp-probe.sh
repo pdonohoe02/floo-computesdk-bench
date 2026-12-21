@@ -14,7 +14,63 @@ echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 # Per-core speed now, so rounds on a busier host can be told apart.
 echo "CAL sha_1g_ms=$(ms sh -c 'head -c 1073741824 /dev/zero | openssl dgst -sha256')"
-if [ "$KIND" = perfsmall ]; then
+if [ "${KIND%8}" = cpuid ]; then
+  command -v gdb >/dev/null || apt-get install -y -q gdb >/dev/null 2>&1 || { apt-get update -q >/dev/null 2>&1; apt-get install -y -q gdb >/dev/null 2>&1; }
+  LD=$(readlink -f /lib64/ld-linux-x86-64.so.2)
+  echo "CPUID ld=$LD glibc=$(ldd --version | head -1)"
+  for a in 0x14f38 0x150af 0x14f02 0x153e0 0x156bd; do objdump -d "$LD" --start-address=$((a-6)) --stop-address=$((a+2)) 2>/dev/null | grep -E '^ +[0-9a-f]+:' | tr -s ' \t' ' ' | tr '\n' '|' | sed "s/^/CPUID at $a: /"; echo; done
+  cd /root && cat > c.c <<'C'
+#include <stdio.h>
+#include <stdint.h>
+#include <time.h>
+static inline void cpuid(unsigned l, unsigned s, unsigned r[4]) { __asm__ volatile("cpuid" : "=a"(r[0]), "=b"(r[1]), "=c"(r[2]), "=d"(r[3]) : "a"(l), "c"(s)); }
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e6 + t.tv_nsec / 1e3; }
+int main(void) {
+  unsigned r[4]; int n = 20000;
+  double t0 = now(); for (int i = 0; i < n; i++) cpuid(0, 0, r); double t1 = now();
+  for (int i = 0; i < n; i++) cpuid(4, 1, r); double t2 = now();
+  unsigned lo, hi; for (int i = 0; i < n; i++) __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); double t3 = now();
+  for (int i = 0; i < n; i++) __asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0)); double t4 = now();
+  printf("CPUID us_per: cpuid0=%.2f cpuid4=%.2f rdtsc=%.3f xgetbv=%.3f\n", (t1-t0)/n, (t2-t1)/n, (t3-t2)/n, (t4-t3)/n);
+  return 0;
+}
+C
+  printf 'void _start(void){__asm__ volatile("mov $60,%%eax; xor %%edi,%%edi; syscall":::"memory");}\n' > bare.c
+  printf 'int main(void){return 0;}\n' > m.c
+  gcc -O2 -o cpuidt c.c && ./cpuidt
+  gcc -O2 -static -nostdlib -o bare bare.c && gcc -O2 -static -o mstatic m.c && gcc -O2 -o mdyn m.c
+  ex() { python3 - "$@" <<'PY'
+import os, sys, time
+argv = sys.argv[1:]; n = 300; t = []
+for _ in range(n):
+    s = time.perf_counter(); pid = os.posix_spawn(argv[0], argv, os.environ); os.waitpid(pid, 0); t.append((time.perf_counter() - s) * 1e6)
+t.sort(); print("p50=%.0f p10=%.0f" % (t[n//2], t[n//10]))
+PY
+  }
+  echo "SPAWN bare_nostdlib $(ex /root/bare)"
+  echo "SPAWN static_glibc $(ex /root/mstatic)"
+  echo "SPAWN dynamic_glibc $(ex /root/mdyn)"
+  echo "SPAWN /bin/true $(ex /bin/true)"
+  echo "SPAWN head $(ex /usr/bin/head -c 1 /dev/zero)"
+  echo "SPAWN sync $(ex /bin/sync)"
+  # How many CPUIDs one start runs: single-step it under gdb if there is one, else count with perf's sample spread.
+  if command -v gdb >/dev/null; then
+    gdb -q -batch -ex 'set pagination off' -ex 'starti' -ex 'python
+import gdb
+n=0; c=0
+while True:
+    try:
+        insn = gdb.selected_frame().architecture().disassemble(gdb.selected_frame().pc())[0]["asm"]
+    except Exception: break
+    if insn.startswith("cpuid"): c += 1
+    n += 1
+    try: gdb.execute("stepi", to_string=True)
+    except Exception: break
+    if n > 3000000: break
+print("CPUID count_in_one_start=%d insns=%d" % (c, n))
+end' /root/mdyn 2>&1 | grep -E '^CPUID' || echo "CPUID gdb count failed"
+  else echo "CPUID no gdb"; fi
+elif [ "$KIND" = perfsmall ]; then
   apt-get install -y -q linux-perf >/root/apt.log 2>&1 || { apt-get update -q >/dev/null 2>&1; apt-get install -y -q linux-perf >>/root/apt.log 2>&1; }
   echo -1 > /proc/sys/kernel/perf_event_paranoid; echo 0 > /proc/sys/kernel/kptr_restrict
   d=/root/rootfs/small; mkdir -p $d; cd $d

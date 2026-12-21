@@ -10,7 +10,7 @@ const rounds = (process.env.ROUNDS ?? '').split(',').filter(Boolean);
 for (const [i, round] of rounds.entries()) {
   const [kind, thp] = round.split(':');
   const t0 = Date.now();
-  const sb: any = await floo(opts).sandbox.create(kind === 'dax' ? { cpu: 8, memoryMiB: 16384, timeout: 900_000 } : { timeout: 900_000 });
+  const sb: any = await floo(opts).sandbox.create((kind === 'dax' || kind.endsWith('8')) ? { cpu: 8, memoryMiB: 16384, timeout: 900_000 } : { timeout: 900_000 });
   try {
     await sb.filesystem.writeFile('/root/thp-probe.sh', probe);
     if (kind === 'dax') await sb.filesystem.writeFile('/root/dax-benchmark.sh', file('../benchmarks/scripts/dax-benchmark.sh'));
