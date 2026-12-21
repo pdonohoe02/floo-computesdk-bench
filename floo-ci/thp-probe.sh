@@ -15,7 +15,7 @@ echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 # Per-core speed now, so rounds on a busier host can be told apart.
 echo "CAL sha_1g_ms=$(ms sh -c 'head -c 1073741824 /dev/zero | openssl dgst -sha256')"
-if [ "${KIND%[0-9]}" = ext4 ]; then
+if [ "$KIND" = efs ]; then
   echo "E4 machine mounts: $(grep -E 'vd|/run/disk' /proc/1/mounts | tr '\n' ';')"
   command -v dumpe2fs >/dev/null && echo "E4 disk features: $(dumpe2fs -h /dev/vdc 2>/dev/null | grep -E 'features|Journal features|Journal checksum' | tr -s ' ' | tr '\n' ';')"
   op() {  # dir: rootfs's small-file op x200, then 128 MiB seq write + sync
