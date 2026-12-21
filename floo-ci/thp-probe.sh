@@ -57,8 +57,23 @@ else
   # During typecheck: how tsgo's memory is mapped (huge pages taken or not, and why).
   ( while sleep 1; do pid=$(pgrep -n tsgo) && break; done; sleep 15
     echo "SMAPS pid=$pid status: $(grep -E 'THP_enabled|VmRSS|Threads' /proc/$pid/status | tr -s ' \t' ' ' | tr '\n' ' ')"
-    awk '/^[0-9a-f]+-[0-9a-f]+ /{split($1,a,"-"); sz=strtonum("0x"a[2])-strtonum("0x"a[1]); n++; if(sz>=2097152) big++} /^AnonHugePages:/{ah+=$2} /^Anonymous:/{an+=$2} /^THPeligible: +1/{el++} /^VmFlags:.* nh/{nh++} /^VmFlags:.* hg/{hg++} END{printf "SMAPS vmas=%d vmas_ge_2m=%d thp_eligible=%d nh=%d hg=%d anon=%dM anon_huge=%dM\n", n, big, el, nh, hg, an/1024, ah/1024}' /proc/$pid/smaps
-    grep -B20 '^VmFlags' /proc/$pid/smaps | awk '/^[0-9a-f]+-/{r=$0} /^Anonymous:/{a=$2} /^THPeligible/{e=$2} /^VmFlags/{if(a>65536) print "SMAPS big", r, "anon="a"k", "eligible="e, $0}' | head -8
+    python3 - $pid <<'PY'
+import sys, re
+vmas=[]; cur=None
+for line in open(f"/proc/{sys.argv[1]}/smaps"):
+    m = re.match(r"^([0-9a-f]+)-([0-9a-f]+) ", line)
+    if m:
+        cur = {"r": line.strip()[:60], "sz": int(m[2],16)-int(m[1],16), "anon":0, "ah":0, "el":None, "fl":""}; vmas.append(cur); continue
+    k, _, v = line.partition(":")
+    if k == "Anonymous": cur["anon"] = int(v.split()[0])
+    elif k == "AnonHugePages": cur["ah"] = int(v.split()[0])
+    elif k == "THPeligible": cur["el"] = v.strip()
+    elif k == "VmFlags": cur["fl"] = v.strip()
+big=[x for x in vmas if x["sz"]>=2<<20]
+print("SMAPS vmas=%d ge2m=%d eligible=%d nh=%d hg=%d anon=%dM anon_huge=%dM" % (len(vmas), len(big), sum(x["el"]=="1" for x in vmas), sum(" nh" in " "+x["fl"] for x in vmas), sum(" hg" in " "+x["fl"] for x in vmas), sum(x["anon"] for x in vmas)>>10, sum(x["ah"] for x in vmas)>>10))
+for x in sorted(vmas, key=lambda x: -x["anon"])[:6]:
+    print("SMAPS big", x["r"], "size=%dM anon=%dM huge=%dM eligible=%s flags=%s" % (x["sz"]>>20, x["anon"]>>10, x["ah"]>>10, x["el"], x["fl"]))
+PY
   ) > /root/smaps.log 2>&1 &
   [ -z "$PERFBIN" ] || { $PERFBIN record -e cpu-clock -F 499 -a -g -o /root/perf.data >/root/perf.log 2>&1 & perfpid=$!; }
   BENCH_ROOT=/tmp/opencode-provider-benchmark BENCH_PROVIDER=floo BENCH_REGION=unknown bash /root/dax-benchmark.sh > /root/build.log 2>&1
