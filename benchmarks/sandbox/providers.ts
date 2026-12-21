@@ -74,10 +74,6 @@ export const providers: ProviderConfig[] = [
     manualOnly: true,
     requiredEnvVars: ['FLOO_API_KEY'],
     createCompute: () => floo({ apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID }),
-    // A base size to try (FLOO_BASE_CPU, FLOO_BASE_MEMORY_MIB); unset, floo's own default.
-    ...(process.env.FLOO_BASE_CPU
-      ? { sandboxOptions: { cpu: Number(process.env.FLOO_BASE_CPU), memoryMiB: Number(process.env.FLOO_BASE_MEMORY_MIB) } }
-      : {}),
   },
   // --- Direct mode (provider SDK packages) ---
   {
