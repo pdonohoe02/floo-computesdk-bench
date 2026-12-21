@@ -3,13 +3,16 @@
 import { floo } from '../benchmarks/src/floo.ts';
 
 const opts = { apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID };
+const ra = process.env.READAHEAD_KB ?? '';
 const script = [
+  'dev=$(awk \'$2=="/"{print $1}\' /proc/mounts | head -1); blk=$(basename $(readlink -f $dev 2>/dev/null || echo $dev)); ra0=$(cat /sys/block/$blk/queue/read_ahead_kb 2>/dev/null || echo na)',
+  ...(ra ? [`for q in /sys/block/*/queue/read_ahead_kb; do echo ${ra} > $q 2>/dev/null; done`] : []),
   'c0=$(awk \'/^Cached:/{print $2}\' /proc/meminfo)',
   's=$(date +%s%N); node -v >/dev/null; e=$(date +%s%N); t1=$(( (e-s)/1000 ))',
   'c1=$(awk \'/^Cached:/{print $2}\' /proc/meminfo)',
   's=$(date +%s%N); node -v >/dev/null; e=$(date +%s%N); t2=$(( (e-s)/1000 ))',
   's=$(date +%s%N); true; e=$(date +%s%N); t0=$(( (e-s)/1000 ))',
-  'echo "first_us=$t1 second_us=$t2 true_us=$t0 cached_kb_before=$c0 cached_grew_kb=$((c1-c0)) cpus=$(nproc)"',
+  'echo "first_us=$t1 second_us=$t2 true_us=$t0 cached_kb_before=$c0 cached_grew_kb=$((c1-c0)) cpus=$(nproc) root=$dev blk=$blk ra_kb_before=$ra0 ra_kb_now=$(cat /sys/block/$blk/queue/read_ahead_kb 2>/dev/null) mounts=$(awk \'$2=="/"{print $3}\' /proc/mounts | head -1) blocks=$(ls /sys/block | tr "\\n" ,)"',
 ].join('; ');
 
 async function one(i: number) {
