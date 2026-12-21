@@ -1,4 +1,4 @@
-From b55299dd6d06090aedb9b3726da8bec3324c7fcd Mon Sep 17 00:00:00 2001
+From 4c396879ce338c5a1b66bcdf94817766f6ad0950 Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Wed, 16 Dec 2026 22:42:35 -0500
 Subject: [PATCH 1/3] Add floo provider
@@ -9,18 +9,18 @@ Subject: [PATCH 1/3] Add floo provider
  docs/SUMMARY.md                            |   1 +
  docs/providers/floo.md                     | 103 +++++
  docs/reference/sizes.md                    |   1 +
- packages/floo/README.md                    |  86 +++++
+ packages/floo/README.md                    |  86 ++++
  packages/floo/package.json                 |  68 ++++
  packages/floo/src/__tests__/create.test.ts |  72 ++++
  packages/floo/src/__tests__/index.test.ts  |  12 +
  packages/floo/src/__tests__/sizes.test.ts  |  14 +
- packages/floo/src/index.ts                 | 428 +++++++++++++++++++++
+ packages/floo/src/index.ts                 | 431 +++++++++++++++++++++
  packages/floo/tsconfig.json                |  11 +
  packages/floo/tsup.config.ts               |  10 +
  packages/floo/vitest.config.ts             |  23 ++
- pnpm-lock.yaml                             |  43 +++
+ pnpm-lock.yaml                             |  43 ++
  skills/floo-sandbox/SKILL.md               |  34 ++
- 16 files changed, 914 insertions(+)
+ 16 files changed, 917 insertions(+)
  create mode 100644 .changeset/add-floo-provider.md
  create mode 100644 docs/providers/floo.md
  create mode 100644 packages/floo/README.md
@@ -490,7 +490,7 @@ index 00000000..4f08f3b6
 +});
 diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
 new file mode 100644
-index 00000000..3064d5e2
+index 00000000..e92767ff
 --- /dev/null
 +++ b/packages/floo/src/index.ts
 @@ -0,0 +1,431 @@
@@ -1096,10 +1096,10 @@ index 00000000..d0219e47
 +
 +Use the `computesdk` skill for the common direct SDK workflow.
 -- 
-2.53.0
+2.43.0
 
 
-From 88e96d06f3c11b1c0b10a8d215c2afd568934350 Mon Sep 17 00:00:00 2001
+From 687b23b101cf5ab959449777a5b6406ed29b8f2f Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Wed, 16 Dec 2026 23:06:50 -0500
 Subject: [PATCH 2/3] floo: support list
@@ -1171,10 +1171,10 @@ index b3cf07f6..ae7b6a13 100644
 +  });
  });
 diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
-index 3064d5e2..f88955db 100644
+index e92767ff..05f85e0c 100644
 --- a/packages/floo/src/index.ts
 +++ b/packages/floo/src/index.ts
-@@ -295,8 +295,14 @@ const _floo = defineProvider<any, any>({
+@@ -298,8 +298,14 @@ const _floo = defineProvider<any, any>({
            throw error;
          }
        },
@@ -1192,133 +1192,13 @@ index 3064d5e2..f88955db 100644
        destroy: async (config: any, sandboxId: string) => {
          try {
 -- 
-2.53.0
+2.43.0
 
 
-From 7db5838221e666fe747504957be291e3e4214f1b Mon Sep 17 00:00:00 2001
-From: Patrick Donohoe <patrick@getfloo.com>
-Date: Thu, 17 Dec 2026 13:07:49 -0500
-Subject: [PATCH 3/3] floo: default image has the network and FUSE tools
-
----
- docs/providers/floo.md                     |  2 +-
- packages/floo/README.md                    |  2 +-
- packages/floo/src/__tests__/create.test.ts | 10 ++++++++--
- packages/floo/src/index.ts                 | 17 ++++++++++++++---
- 4 files changed, 24 insertions(+), 7 deletions(-)
-
-diff --git a/docs/providers/floo.md b/docs/providers/floo.md
-index 76c695a3..3993ab98 100644
---- a/docs/providers/floo.md
-+++ b/docs/providers/floo.md
-@@ -96,7 +96,7 @@ Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl
- - **Lifetime:** at most 24 hours on Pro, Team and Enterprise, and one hour on Starter. On Starter, pass `persistent: false` and a `timeout` of an hour or less. There is no API to extend a running sandbox.
- - **Pause and resume** are on the instance handle: `sandbox.getInstance().pause()` / `.resume()`.
- - **Snapshots** are memory snapshots: the source keeps running, and `create({ snapshotId })` restores one, processes included. A snapshot expires by itself.
--- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22`.
-+- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22` plus iproute2, iptables, fuse3 and fuse-overlayfs; floo builds it once per host on first use (about 30 s), then creates start from the cache.
- - **Volumes** mount at create through ComputeSDK's unified `volumes` option.
- - **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
- - **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
-diff --git a/packages/floo/README.md b/packages/floo/README.md
-index ebb07c4d..4dbe6831 100644
---- a/packages/floo/README.md
-+++ b/packages/floo/README.md
-@@ -71,7 +71,7 @@ Pass `cpu` and `memoryMiB` on create. Of ComputeSDK's standard size classes, `xl
- - **Lifetime:** at most 24 hours on Pro, Team and Enterprise, and one hour on Starter. On Starter, pass `persistent: false` and a `timeout` of an hour or less. There is no API to extend a running sandbox.
- - **Pause and resume** are on the instance handle: `sandbox.getInstance().pause()` / `.resume()`.
- - **Snapshots** are memory snapshots: the source keeps running, and `create({ snapshotId })` restores one, processes included. A snapshot expires by itself.
--- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22`.
-+- **Images:** `image` or `templateId` takes a registry reference (built and cached on first use) or a floo image id. The default is `node:22` plus iproute2, iptables, fuse3 and fuse-overlayfs; floo builds it once per host on first use (about 30 s), then creates start from the cache.
- - **Volumes** mount at create through ComputeSDK's unified `volumes` option.
- - **Presets:** `create({ preset: 'docker' })` starts a sandbox with a Docker daemon available.
- - **URLs:** `getUrl({ port })` returns the tunnel for a port passed in `ports` on create.
-diff --git a/packages/floo/src/__tests__/create.test.ts b/packages/floo/src/__tests__/create.test.ts
-index ae7b6a13..e03435a2 100644
---- a/packages/floo/src/__tests__/create.test.ts
-+++ b/packages/floo/src/__tests__/create.test.ts
-@@ -14,7 +14,12 @@ vi.mock('floo-sandbox', () => {
-   class FlooClient {
-     apps = { fromName: async (...args: unknown[]) => { mockFromName(...args); return { appId: 'app_1' }; } };
-     images = {
--      fromRegistry: (...args: unknown[]) => { mockFromRegistry(...args); return { tag: args[0] }; },
-+      fromRegistry: (...args: unknown[]) => {
-+        mockFromRegistry(...args);
-+        const image: any = { tag: args[0] };
-+        image.dockerfileCommands = (commands: string[]) => ({ ...image, commands });
-+        return image;
-+      },
-       fromId: (id: string) => ({ imageId: id }),
-     };
-     sandboxes = {
-@@ -25,7 +30,7 @@ vi.mock('floo-sandbox', () => {
-   return { FlooClient, NotFoundError, SandboxFilesystemNotFoundError };
- });
- 
--import { floo, DEFAULT_IMAGE } from '../index';
-+import { floo, DEFAULT_IMAGE, DEFAULT_IMAGE_SETUP } from '../index';
- 
- describe('create', () => {
-   beforeEach(() => {
-@@ -50,6 +55,7 @@ describe('create', () => {
-   it('boots the default image and creates the app if missing', async () => {
-     await floo({ apiKey: 'k', appName: 'a2' }).sandbox.create();
-     expect(mockFromRegistry).toHaveBeenCalledWith(DEFAULT_IMAGE);
-+    expect(mockCreate.mock.calls[0][1].commands).toEqual(DEFAULT_IMAGE_SETUP);
-     expect(mockFromName).toHaveBeenCalledWith('a2', { createIfMissing: true });
-   });
- 
-diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
-index f88955db..055c9e54 100644
---- a/packages/floo/src/index.ts
-+++ b/packages/floo/src/index.ts
-@@ -36,8 +36,16 @@ const env = (key: string): string | undefined =>
-   (typeof process !== 'undefined' ? process.env?.[key] : undefined) || undefined;
- 
- export const FLOO_API_URL = 'https://api.getfloo.com';
--/** Prebuilt on floo hosts, so a default create pulls nothing. */
-+/** The default image's base: Node 22 with git, curl and openssl. */
- export const DEFAULT_IMAGE = 'node:22';
-+/**
-+ * What the default image adds to `node:22`: what a Linux host has for its network and file
-+ * systems (ip, iptables, fusermount, fuse-overlayfs), as floo's own default image has. floo
-+ * builds it once per host, on first use, and caches it.
-+ */
-+export const DEFAULT_IMAGE_SETUP = [
-+  'RUN apt-get update && apt-get install -y --no-install-recommends iproute2 iptables fuse3 fuse-overlayfs && rm -rf /var/lib/apt/lists/*',
-+];
- const DEFAULT_TIMEOUT_MS = 15 * 60_000;
- 
- /**
-@@ -177,7 +185,9 @@ function looksLikeImageId(source: string): boolean {
- async function loadImage(client: FlooClient, source: string | undefined): Promise<any> {
-   return source && looksLikeImageId(source)
-     ? client.images.fromId(source)
--    : client.images.fromRegistry(source ?? DEFAULT_IMAGE);
-+    : source
-+      ? client.images.fromRegistry(source)
-+      : client.images.fromRegistry(DEFAULT_IMAGE).dockerfileCommands(DEFAULT_IMAGE_SETUP);
- }
- 
- /** The directory a command starts in, probed once per sandbox, so `writeFile('a.txt')` and
-@@ -250,7 +260,8 @@ const _floo = defineProvider<any, any>({
-           return { instance: sandbox, instanceId: sandbox.sandboxId };
-         }
-         const source: string | undefined = snapshotId || templateId || imageTag;
--        const cacheKey = source ?? DEFAULT_IMAGE;
-+        // The default image is not bare `node:22`, so it caches apart from an explicit one.
-+        const cacheKey = source ?? '';
-         let image = config._imageCache.get(cacheKey);
-         if (!image) {
-           image = loadImage(client, source);
--- 
-2.53.0
-
-
-From f15f20b7924aae19dd564b632b0d8ae4a216ef46 Mon Sep 17 00:00:00 2001
+From 701f1eca94b5f559f6d2f421f82976bfe5360e02 Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Fri, 18 Dec 2026 18:50:02 +0000
-Subject: [PATCH 4/4] floo: reuse the handle of a sandbox this process made
+Subject: [PATCH 3/3] floo: reuse the handle of a sandbox this process made
 
 destroy, snapshot and getById by id used to ask floo for the sandbox again
 (a session call) before acting on it. A sandbox the provider created is now
@@ -1329,7 +1209,7 @@ kept by id until it is destroyed, so those calls go straight to it.
  2 files changed, 36 insertions(+), 15 deletions(-)
 
 diff --git a/packages/floo/src/__tests__/create.test.ts b/packages/floo/src/__tests__/create.test.ts
-index e03435a..7f8f909 100644
+index ae7b6a13..33b86083 100644
 --- a/packages/floo/src/__tests__/create.test.ts
 +++ b/packages/floo/src/__tests__/create.test.ts
 @@ -1,8 +1,10 @@
@@ -1344,7 +1224,7 @@ index e03435a..7f8f909 100644
    mockCreate: vi.fn(),
    mockFromName: vi.fn(),
    mockFromRegistry: vi.fn(),
-@@ -23,7 +25,8 @@ vi.mock('floo-sandbox', () => {
+@@ -18,7 +20,8 @@ vi.mock('floo-sandbox', () => {
        fromId: (id: string) => ({ imageId: id }),
      };
      sandboxes = {
@@ -1354,7 +1234,7 @@ index e03435a..7f8f909 100644
        list: async function* (...args: unknown[]) { mockList(...args); yield { sandboxId: 'sb_2' }; yield { sandboxId: 'sb_1' }; },
      };
    }
-@@ -34,7 +37,7 @@ import { floo, DEFAULT_IMAGE, DEFAULT_IMAGE_SETUP } from '../index';
+@@ -29,7 +32,7 @@ import { floo, DEFAULT_IMAGE } from '../index';
  
  describe('create', () => {
    beforeEach(() => {
@@ -1363,7 +1243,7 @@ index e03435a..7f8f909 100644
      for (const key of ['FLOO_API_KEY', 'FLOO_API_URL', 'FLOO_ORG_ID', 'FLOO_APP_NAME']) vi.stubEnv(key, '');
    });
    afterEach(() => { vi.unstubAllEnvs(); });
-@@ -84,4 +87,16 @@ describe('create', () => {
+@@ -78,4 +81,16 @@ describe('create', () => {
      expect(mockList).toHaveBeenCalledWith({ appId: 'app_1' });
      expect(listed.map((s: any) => s.sandboxId)).toEqual(['sb_2', 'sb_1']);
    });
@@ -1381,10 +1261,10 @@ index e03435a..7f8f909 100644
 +  });
  });
 diff --git a/packages/floo/src/index.ts b/packages/floo/src/index.ts
-index 055c9e5..7c34f81 100644
+index 05f85e0c..cbd48f28 100644
 --- a/packages/floo/src/index.ts
 +++ b/packages/floo/src/index.ts
-@@ -113,6 +113,17 @@ const sharedByKey = new Map<string, Shared>();
+@@ -105,6 +105,17 @@ const sharedByKey = new Map<string, Shared>();
  /** Ids of memory snapshots this process took: `create` restores these, not images. */
  const memorySnapshots = new Set<string>();
  
@@ -1402,7 +1282,7 @@ index 055c9e5..7c34f81 100644
  function sharedResources(config: FlooConfig, appName: string): Shared {
    const key = JSON.stringify([config.apiKey, config.apiUrl, config.orgId, appName]);
    const existing = sharedByKey.get(key);
-@@ -251,13 +262,11 @@ const _floo = defineProvider<any, any>({
+@@ -244,13 +255,11 @@ const _floo = defineProvider<any, any>({
          if (snapshotId && memorySnapshots.has(snapshotId)) {
            // A restore keeps the snapshot's image, env, network and timeout; floo takes nothing else.
            const snapshot = await client.sandboxSnapshots.fromId(snapshotId);
@@ -1417,8 +1297,8 @@ index 055c9e5..7c34f81 100644
 +          return made(await createFromPreset(config, options, preset));
          }
          const source: string | undefined = snapshotId || templateId || imageTag;
-         // The default image is not bare `node:22`, so it caches apart from an explicit one.
-@@ -294,13 +303,11 @@ const _floo = defineProvider<any, any>({
+         const cacheKey = source ?? DEFAULT_IMAGE;
+@@ -286,13 +295,11 @@ const _floo = defineProvider<any, any>({
            }
            params.volumes = map;
          }
@@ -1434,7 +1314,7 @@ index 055c9e5..7c34f81 100644
          } catch (error) {
            if (error instanceof NotFoundError) return null;
            throw error;
-@@ -317,11 +324,11 @@ const _floo = defineProvider<any, any>({
+@@ -309,11 +316,11 @@ const _floo = defineProvider<any, any>({
        },
        destroy: async (config: any, sandboxId: string) => {
          try {
@@ -1448,7 +1328,7 @@ index 055c9e5..7c34f81 100644
        },
        // A command that runs and exits nonzero returns its exit code; a failed API call throws.
        runCommand: async (sandbox: any, command: string, options: any = {}) => {
-@@ -393,8 +400,7 @@ const _floo = defineProvider<any, any>({
+@@ -385,8 +392,7 @@ const _floo = defineProvider<any, any>({
      // stops the source's machine instead.
      snapshot: {
        create: async (config: any, sandboxId: string) => {
