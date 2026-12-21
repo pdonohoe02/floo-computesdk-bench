@@ -1,6 +1,9 @@
 # Diagnostic: a fresh floo sandbox's first `node -v` in the guest, cold vs warm, alone vs in a burst (floo-ci/node-probe.mts).
 name: floo node probe
 on:
+  push:
+    branches: [claude/project-thread-7npelr]
+    paths: [floo-ci/node-probe.mts, .github/workflows/floo-node-probe.yml]
   workflow_dispatch:
     inputs:
       bursts:
@@ -20,7 +23,7 @@ jobs:
       FLOO_APP_NAME: computesdk-bench
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
-      BURSTS: ${{ inputs.bursts }}
+      BURSTS: ${{ inputs.bursts || '1,1,20,1' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
