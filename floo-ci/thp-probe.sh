@@ -1,0 +1,60 @@
+# Runs inside a floo sandbox (thp-probe.mts). Usage: bash thp-probe.sh <never|always|madvise> <small|dax>
+# Sets the guest's transparent huge pages, then times what the compute and filesystem benches run.
+THP=$1 KIND=$2
+st() { awk '/^cpu /{print $2+$3, $4, $5, $6, $9}' /proc/stat; }
+vm() { awk '/^(pgfault|pgmajfault|thp_fault_alloc|thp_fault_fallback|thp_collapse_alloc) /{printf "%s=%s ", $1, $2}' /proc/vmstat; }
+mi() { awk '/^(MemTotal|MemFree|AnonPages|AnonHugePages|Shmem):/{printf "%s=%dM ", $1, $2/1024}' /proc/meminfo; }
+echo "$THP" > /sys/kernel/mm/transparent_hugepage/enabled || echo "FACT thp write refused"
+echo "FACT thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled) defrag=$(cat /sys/kernel/mm/transparent_hugepage/defrag) nproc=$(nproc) $(mi)"
+echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
+ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
+# Per-core speed now, so rounds on a busier host can be told apart.
+echo "CAL sha_1g_ms=$(ms sh -c 'head -c 1073741824 /dev/zero | openssl dgst -sha256')"
+if [ "$KIND" = small ]; then
+  a=$(vm)
+  echo "EXEC true_x500_ms=$(ms sh -c 'for i in $(seq 500); do /bin/true; done')"
+  echo "EXEC node_x10_ms=$(ms sh -c 'for i in $(seq 10); do node -e 0; done')"
+  d=/root/rootfs; mkdir -p $d
+  echo "ROOTFS seq_write_256m_ms=$(ms sh -c "head -c 268435456 /dev/zero > $d/seq.bin && sync")"
+  echo "ROOTFS seq_read_256m_ms=$(ms sh -c "cat $d/seq.bin > /dev/null")"
+  mkdir -p $d/small
+  echo "ROOTFS small_x100_ms=$(ms sh -c "cd $d/small && for i in \$(seq 100); do head -c 65536 /dev/zero > f\$i && sync; done")"
+  python3 - <<'PY'
+import os, time
+d = "/root/rootfs/py"; os.makedirs(d, exist_ok=True)
+buf = b"\0" * 65536
+for how in ("fsync", "sync"):
+    t = []
+    for i in range(100):
+        s = time.perf_counter()
+        fd = os.open(f"{d}/{how}{i}", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+        os.write(fd, buf)
+        os.fsync(fd) if how == "fsync" else os.sync()
+        os.close(fd)
+        t.append((time.perf_counter() - s) * 1e6)
+    t.sort()
+    print(f"ROOTFS py_write64k_{how}_us p50={t[50]:.0f} p90={t[90]:.0f}")
+PY
+  rm -rf $d
+  echo "EXECVM $(vm)"
+  for mode in default large; do
+    out=$(cd /root && BENCH_SUITE=fs-io BENCH_MODE=$mode node /root/fs-io-workload.js 2>&1 | tail -1)
+    echo "FSIO mode=$mode $(echo "$out" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);const m=j.meta||{};const k=["sequentialInsertsMs","batchInsertsMs","rangeQueriesMs","likeQueriesMs","updatesMs","transactionInsertsMs","concurrentReadsMs"];console.log("total="+Math.round(j.metric.value)+" "+k.map(x=>x.replace("Ms","")+"="+Math.round(m[x]??j[x]??-1)).join(" "))}catch(e){console.log("unparsed "+d.slice(0,300))}})')"
+    rm -f /tmp/bench.db*
+  done
+  echo "MEM after: $(mi) $(vm)"
+else
+  ( p=($(st)); while sleep 2; do c=($(st)); t=$(( c[0]+c[1]+c[2]+c[3]+c[4] - p[0]-p[1]-p[2]-p[3]-p[4] )); [ $t -gt 0 ] || t=1
+    echo "S usr=$(( (c[0]-p[0])*100/t )) sys=$(( (c[1]-p[1])*100/t )) idle=$(( (c[2]-p[2])*100/t )) steal=$(( (c[4]-p[4])*100/t )) $(vm)$(mi)"; p=("${c[@]}"); done ) > /root/samples.log &
+  sampler=$!
+  a=($(st)); va=$(vm)
+  BENCH_ROOT=/tmp/opencode-provider-benchmark BENCH_PROVIDER=floo BENCH_REGION=unknown bash /root/dax-benchmark.sh > /root/build.log 2>&1
+  b=($(st))
+  kill $sampler
+  grep -E '^BENCH_(PHASE|FAIL|ERROR)' /root/build.log | tr '\t' ' ' | tr '\n' ' '; echo
+  grep -q '^BENCH_FAIL' /root/build.log && grep -v '^BENCH_' /root/build.log | tail -20
+  echo "DAXCPU usr_ticks=$((b[0]-a[0])) sys_ticks=$((b[1]-a[1])) idle_ticks=$((b[2]-a[2])) steal_ticks=$((b[4]-a[4]))"
+  echo "DAXVM before: $va"
+  echo "DAXVM after:  $(vm)"
+  echo "DAXMEM peak_anonhuge=$(grep -o 'AnonHugePages:=[0-9]*' /root/samples.log | cut -d= -f2 | sort -n | tail -1)M peak_anon=$(grep -o 'AnonPages:=[0-9]*' /root/samples.log | cut -d= -f2 | sort -n | tail -1)M"
+fi
