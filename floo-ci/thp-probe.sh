@@ -14,7 +14,25 @@ echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 # Per-core speed now, so rounds on a busier host can be told apart.
 echo "CAL sha_1g_ms=$(ms sh -c 'head -c 1073741824 /dev/zero | openssl dgst -sha256')"
-if [ "$KIND" = small ]; then
+if [ "$KIND" = perfsmall ]; then
+  apt-get install -y -q linux-perf >/root/apt.log 2>&1 || { apt-get update -q >/dev/null 2>&1; apt-get install -y -q linux-perf >>/root/apt.log 2>&1; }
+  echo -1 > /proc/sys/kernel/perf_event_paranoid; echo 0 > /proc/sys/kernel/kptr_restrict
+  d=/root/rootfs/small; mkdir -p $d; cd $d
+  cp /proc/interrupts /root/irq.before
+  s0=$(date +%s%N)
+  perf record -e cpu-clock -F 4999 -a -g -o /root/small.data -- sh -c 'for i in $(seq 300); do head -c 65536 /dev/zero > f$i && sync; done' > /dev/null 2>&1
+  echo "SMALL x300_ms=$(( ($(date +%s%N) - s0) / 1000000 )) (under perf)"
+  awk 'NR==FNR{if(FNR>1){s=0; for(i=2;i<=NF&&$i~/^[0-9]+$/;i++) s+=$i; b[$1]=s}; next} FNR>1{s=0; for(i=2;i<=NF&&$i~/^[0-9]+$/;i++) s+=$i; d=s-b[$1]; if(d>100) printf "SMALLIRQ %s %d\n", $1, d}' /root/irq.before /proc/interrupts
+  perf report -i /root/small.data --no-children --sort comm,dso --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -12 | sed 's/^/SCOMM /'
+  perf report -i /root/small.data --no-children --sort sym --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -40 | sed 's/^/SSYM /'
+  perf report -i /root/small.data --children --sort sym --stdio -g none 2>/dev/null | grep -E '^ +[0-9].*\[k\]' | head -60 | sed 's/^/SCHILD /'
+  cd /root && rm -rf /root/rootfs
+  cp /root/fs-io-workload.js /tmp/ 2>/dev/null
+  perf record -e cpu-clock -F 999 -g -o /root/fsio.data -- env BENCH_SUITE=fs-io BENCH_MODE=large node /root/fs-io-workload.js > /root/fsio.out 2>&1
+  tail -c 400 /root/fsio.out | tr '\n' ' ' | sed 's/^/FSIOOUT /'; echo
+  perf report -i /root/fsio.data --no-children --sort dso --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -8 | sed 's/^/FDSO /'
+  perf report -i /root/fsio.data --no-children --sort sym --stdio -g none 2>/dev/null | grep -E '^ +[0-9]' | head -30 | sed 's/^/FSYM /'
+elif [ "$KIND" = small ]; then
   a=$(vm)
   echo "EXEC true_x500_ms=$(ms sh -c 'for i in $(seq 500); do /bin/true; done')"
   echo "EXEC node_x10_ms=$(ms sh -c 'for i in $(seq 10); do node -e 0; done')"
