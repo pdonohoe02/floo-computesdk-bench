@@ -4,7 +4,7 @@ import { floo } from '../benchmarks/src/floo.ts';
 
 const opts = { apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID };
 const probe = readFileSync(new URL('./guest-probe.sh', import.meta.url), 'utf8');
-const disk = readFileSync(new URL('./disk-probe.py', import.meta.url), 'utf8');
+const disk = readFileSync(new URL(`./${process.env.DISK_ONLY || 'disk'}-probe.py`, import.meta.url), 'utf8');
 const fsio = readFileSync(new URL('../benchmarks/stealth/scripts/fs-io-workload.js', import.meta.url), 'utf8');
 const fsioOut = readFileSync(new URL('../benchmarks/stealth/scripts/fs-io-stdout.js', import.meta.url), 'utf8');
 // SIZES: comma list of vCPU counts; 1 = floo's default size (no size passed), as fs-io runs.
