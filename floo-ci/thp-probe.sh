@@ -15,7 +15,41 @@ echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 # Per-core speed now, so rounds on a busier host can be told apart.
 echo "CAL sha_1g_ms=$(ms sh -c 'head -c 1073741824 /dev/zero | openssl dgst -sha256')"
-if [ "${KIND%[0-9]}" = perfwrite ]; then
+if [ "${KIND%[0-9]}" = ext4 ]; then
+  echo "E4 machine mounts: $(grep -E 'vd|/run/disk' /proc/1/mounts | tr '\n' ';')"
+  command -v dumpe2fs >/dev/null && echo "E4 disk features: $(dumpe2fs -h /dev/vdc 2>/dev/null | grep -E 'features|Journal features|Journal checksum' | tr -s ' ' | tr '\n' ';')"
+  op() {  # dir: rootfs's small-file op x200, then 128 MiB seq write + sync
+    local d=$1 t
+    mkdir -p $d/small
+    t=$(ms sh -c "cd $d/small && for i in \$(seq 200); do head -c 65536 /dev/zero > f\$i && sync; done")
+    local w=$(ms sh -c "head -c 134217728 /dev/zero > $d/seq.bin && sync")
+    local py=$(python3 - $d <<'PY'
+import os, sys, time
+d = sys.argv[1]; buf = b"\0" * 65536; t = []
+for i in range(200):
+    s = time.perf_counter(); fd = os.open(f"{d}/p{i}", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644); os.write(fd, buf); os.fsync(fd); os.close(fd); t.append((time.perf_counter() - s) * 1e6)
+t.sort(); print("fsync_p50=%.0fus" % t[100])
+PY
+)
+    echo "small_x200_ms=$t seq128_ms=$w $py"
+    rm -rf $d/small $d/seq.bin $d/p*; sync
+  done=1; }
+  echo "E4 real-disk $(op /root/e4real)"
+  i=0
+  for v in "def|" "nocsum|^metadata_csum" ; do
+    name=${v%%|*} feat=${v#*|}
+    img=/root/$name.img; truncate -s 1G $img
+    mkfs.ext4 -q -F -m 0 ${feat:+-O $feat} -E lazy_itable_init=1,lazy_journal_init=1 $img
+    dev=$(losetup --direct-io=on -f --show $img 2>/dev/null) || { echo "E4 losetup failed"; break; }
+    for mo in "defaults" "journal_async_commit" "data=writeback" "data=writeback,journal_async_commit" "nobarrier"; do
+      [ "$name" = nocsum ] && [ "$mo" != defaults ] && [ "$mo" != data=writeback ] && continue
+      mkdir -p /mnt/e4; mount -o "$mo" $dev /mnt/e4 2>/root/mnt.err || { echo "E4 $name $mo mount failed: $(cat /root/mnt.err)"; continue; }
+      for r in 1 2; do echo "E4 $name $mo r$r $(op /mnt/e4)"; done
+      umount /mnt/e4
+    done
+    losetup -d $dev; rm -f $img
+  done
+elif [ "${KIND%[0-9]}" = perfwrite ]; then
   apt-get install -y -q linux-perf >/root/apt.log 2>&1 || { apt-get update -q >/dev/null 2>&1; apt-get install -y -q linux-perf >>/root/apt.log 2>&1; }
   echo -1 > /proc/sys/kernel/perf_event_paranoid; echo 0 > /proc/sys/kernel/kptr_restrict
   for r in 1 2 3; do
