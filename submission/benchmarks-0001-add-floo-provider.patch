@@ -1,13 +1,14 @@
-From 19d9c035f27e1188c3814a691229c4b94cb98983 Mon Sep 17 00:00:00 2001
+From d57a04cbbc248f66bfac4bec7e2197192f959c8d Mon Sep 17 00:00:00 2001
 From: Patrick Donohoe <patrick@getfloo.com>
 Date: Tue, 15 Dec 2026 14:25:36 -0500
 Subject: [PATCH] feat(sandbox): add floo provider
 
 Registers @computesdk/floo in the sandbox, stealth and reliability
 provider lists and the workflow matrices, with floo's sizes, DAX and
-large-shape options, the docker preset for the CI- and OS-capabilities benches,
-pause-resume on a persistent sandbox, a 24 h soak lifetime, volumes
-mounted at create, and a pricing.json entry from floo's published rates.
+large-shape options, the standard cpu-burst profile, the docker preset for
+the CI- and OS-capabilities benches, pause-resume on a persistent sandbox,
+a 24 h soak lifetime, volumes mounted at create, and a pricing.json entry
+from floo's published rates.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -31,6 +32,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../stealth/sandbox/os-capabilities.bench.ts  | 14 ++-
  benchmarks/stealth/sandbox/providers.ts       |  6 ++
  .../stealth/sandbox/resource-options.ts       |  4 +
+ .../sandbox/sandbox-cpu-burst.bench.ts        |  3 +
  .../sandbox/sandbox-pause-resume.bench.ts     |  1 +
  .../sandbox/sandbox-reliability.providers.ts  |  6 ++
  benchmarks/stealth/sandbox/sandbox-soak.ts    |  2 +
@@ -38,10 +40,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  .../stealth/sandbox/volumes-adapters.ts       |  1 +
  package.json                                  |  1 +
  pricing.json                                  | 86 +++++++++++++++++++
- 27 files changed, 190 insertions(+), 24 deletions(-)
+ 28 files changed, 193 insertions(+), 24 deletions(-)
 
 diff --git a/.computesdk/workflows/stealth-oci-tti.yml b/.computesdk/workflows/stealth-oci-tti.yml
-index 07d15acf..5ec6e374 100644
+index 07d15ac..5ec6e37 100644
 --- a/.computesdk/workflows/stealth-oci-tti.yml
 +++ b/.computesdk/workflows/stealth-oci-tti.yml
 @@ -86,6 +86,7 @@ jobs:
@@ -77,7 +79,7 @@ index 07d15acf..5ec6e374 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-provider-weekly-composite.yml b/.computesdk/workflows/stealth-provider-weekly-composite.yml
-index 54bad4d5..ea83ff5e 100644
+index 54bad4d..ea83ff5 100644
 --- a/.computesdk/workflows/stealth-provider-weekly-composite.yml
 +++ b/.computesdk/workflows/stealth-provider-weekly-composite.yml
 @@ -122,6 +122,7 @@ jobs:
@@ -89,7 +91,7 @@ index 54bad4d5..ea83ff5e 100644
            - superserve
            - luxor
 diff --git a/.computesdk/workflows/stealth-sandbox-burst-survival.yml b/.computesdk/workflows/stealth-sandbox-burst-survival.yml
-index 92560f8e..8c3d4dc7 100644
+index 92560f8..8c3d4dc 100644
 --- a/.computesdk/workflows/stealth-sandbox-burst-survival.yml
 +++ b/.computesdk/workflows/stealth-sandbox-burst-survival.yml
 @@ -208,6 +208,7 @@ jobs:
@@ -101,7 +103,7 @@ index 92560f8e..8c3d4dc7 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml b/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
-index b0e85218..08649e08 100644
+index b0e8521..08649e0 100644
 --- a/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
 +++ b/.computesdk/workflows/stealth-sandbox-burst-tti-1k.yml
 @@ -212,6 +212,7 @@ jobs:
@@ -113,7 +115,7 @@ index b0e85218..08649e08 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-sandbox-reliability.yml b/.computesdk/workflows/stealth-sandbox-reliability.yml
-index 3772bd86..6a1d0fd8 100644
+index 3772bd8..6a1d0fd 100644
 --- a/.computesdk/workflows/stealth-sandbox-reliability.yml
 +++ b/.computesdk/workflows/stealth-sandbox-reliability.yml
 @@ -67,7 +67,7 @@ jobs:
@@ -126,7 +128,7 @@ index 3772bd86..6a1d0fd8 100644
              if [ -n "${ARCHIL_DISK_ID_SANDBOX:-}" ]; then export ARCHIL_DISK_ID="$ARCHIL_DISK_ID_SANDBOX"; fi
            fi
 diff --git a/.computesdk/workflows/stealth-sandbox-rootfs.yml b/.computesdk/workflows/stealth-sandbox-rootfs.yml
-index be0d18dc..204747d2 100644
+index be0d18d..204747d 100644
 --- a/.computesdk/workflows/stealth-sandbox-rootfs.yml
 +++ b/.computesdk/workflows/stealth-sandbox-rootfs.yml
 @@ -117,6 +117,7 @@ jobs:
@@ -146,7 +148,7 @@ index be0d18dc..204747d2 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml b/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
-index 681d8bdc..ed521f19 100644
+index 681d8bd..ed521f1 100644
 --- a/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
 +++ b/.computesdk/workflows/stealth-sandbox-snapshot-fanout.yml
 @@ -216,6 +216,7 @@ jobs:
@@ -158,7 +160,7 @@ index 681d8bdc..ed521f19 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.computesdk/workflows/stealth-sandbox-volumes.yml b/.computesdk/workflows/stealth-sandbox-volumes.yml
-index 532ced1a..a6806277 100644
+index 532ced1..a680627 100644
 --- a/.computesdk/workflows/stealth-sandbox-volumes.yml
 +++ b/.computesdk/workflows/stealth-sandbox-volumes.yml
 @@ -120,6 +120,7 @@ jobs:
@@ -178,7 +180,7 @@ index 532ced1a..a6806277 100644
              superserve) PROVIDER_KEYS='SUPERSERVE_API_KEY|SUPERSERVE_VOLUME_TEMPLATE_ID' ;;
              luxor) PROVIDER_KEYS='TENKI_API_KEY' ;;
 diff --git a/.github/workflows/daily-benchmarks.yml b/.github/workflows/daily-benchmarks.yml
-index fdc55dc7..a62894a9 100644
+index fdc55dc..a62894a 100644
 --- a/.github/workflows/daily-benchmarks.yml
 +++ b/.github/workflows/daily-benchmarks.yml
 @@ -16,8 +16,8 @@ name: Daily Benchmarks
@@ -193,7 +195,7 @@ index fdc55dc7..a62894a9 100644
  # computesdk:secrets=LIGHTNING_API_KEY, LITHOSBOX_API_KEY, LLMAPI_API_KEY, LLM_GATEWAY_API_KEY, LUMICAGE_API_KEY
  # computesdk:secrets=MIOSA_API_KEY, MODAL_TOKEN_ID, MODAL_TOKEN_SECRET, MOSAIC_ACCESS_KEY_ID, MOSAIC_API_TOKEN
 diff --git a/.github/workflows/sandbox-dax-benchmarks.yml b/.github/workflows/sandbox-dax-benchmarks.yml
-index 177400b1..ab49a5fc 100644
+index 177400b..ab49a5f 100644
 --- a/.github/workflows/sandbox-dax-benchmarks.yml
 +++ b/.github/workflows/sandbox-dax-benchmarks.yml
 @@ -8,15 +8,16 @@ name: Sandbox Dax Benchmark
@@ -244,7 +246,7 @@ index 177400b1..ab49a5fc 100644
            # shared allowlist above.
            if [ "${{ matrix.provider }}" = "tangle" ]; then
 diff --git a/.github/workflows/sandbox-tti-benchmarks.yml b/.github/workflows/sandbox-tti-benchmarks.yml
-index bba1ab0e..d15558c3 100644
+index bba1ab0..d15558c 100644
 --- a/.github/workflows/sandbox-tti-benchmarks.yml
 +++ b/.github/workflows/sandbox-tti-benchmarks.yml
 @@ -8,15 +8,15 @@ name: Sandbox TTI Benchmark
@@ -294,7 +296,7 @@ index bba1ab0e..d15558c3 100644
            # shared allowlist above.
            if [ "${{ matrix.provider }}" = "tangle" ]; then
 diff --git a/benchmarks/.env.example b/benchmarks/.env.example
-index 1babe4fd..8f08ef6a 100644
+index 1babe4f..8f08ef6 100644
 --- a/benchmarks/.env.example
 +++ b/benchmarks/.env.example
 @@ -242,6 +242,9 @@ DIGITALOCEAN_ACCESS_TOKEN=your_digitalocean_access_token
@@ -308,7 +310,7 @@ index 1babe4fd..8f08ef6a 100644
  TANGLE_API_KEY=your_tangle_api_key
  
 diff --git a/benchmarks/sandbox/dax.bench.ts b/benchmarks/sandbox/dax.bench.ts
-index 4418d560..929776c5 100644
+index 4418d56..929776c 100644
 --- a/benchmarks/sandbox/dax.bench.ts
 +++ b/benchmarks/sandbox/dax.bench.ts
 @@ -254,6 +254,7 @@ const DAX_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
@@ -320,7 +322,7 @@ index 4418d560..929776c5 100644
  
  // Provider-factory overrides for settings the SDK reads only from provider
 diff --git a/benchmarks/sandbox/providers.ts b/benchmarks/sandbox/providers.ts
-index 92c42bca..7e8648ff 100644
+index 92c42bc..7e8648f 100644
 --- a/benchmarks/sandbox/providers.ts
 +++ b/benchmarks/sandbox/providers.ts
 @@ -49,6 +49,7 @@ import { amber } from '@computesdk/amber';
@@ -344,7 +346,7 @@ index 92c42bca..7e8648ff 100644
      name: 'tangle',
      requiredEnvVars: ['TANGLE_API_KEY'],
 diff --git a/benchmarks/scripts/provider-vars.json b/benchmarks/scripts/provider-vars.json
-index 7398d6b8..cbe9bdc3 100644
+index 7398d6b..cbe9bdc 100644
 --- a/benchmarks/scripts/provider-vars.json
 +++ b/benchmarks/scripts/provider-vars.json
 @@ -157,6 +157,9 @@
@@ -358,7 +360,7 @@ index 7398d6b8..cbe9bdc3 100644
        "TANGLE_API_KEY"
      ],
 diff --git a/benchmarks/stealth/composite/providers.ts b/benchmarks/stealth/composite/providers.ts
-index 9116f7cd..d8eb80e5 100644
+index 9116f7c..d8eb80e 100644
 --- a/benchmarks/stealth/composite/providers.ts
 +++ b/benchmarks/stealth/composite/providers.ts
 @@ -63,6 +63,7 @@ const SANDBOX_PROVIDERS = [
@@ -370,7 +372,7 @@ index 9116f7cd..d8eb80e5 100644
    'superserve',
    'luxor',
 diff --git a/benchmarks/stealth/sandbox/oci-tti.ts b/benchmarks/stealth/sandbox/oci-tti.ts
-index 0f0ccb0f..a11abd8c 100644
+index 0f0ccb0..a11abd8 100644
 --- a/benchmarks/stealth/sandbox/oci-tti.ts
 +++ b/benchmarks/stealth/sandbox/oci-tti.ts
 @@ -139,6 +139,8 @@ export const OCI_PARTICIPANTS: Record<string, OciParticipantSpec> = {
@@ -383,7 +385,7 @@ index 0f0ccb0f..a11abd8c 100644
    modal: {
      mechanism: 'image',
 diff --git a/benchmarks/stealth/sandbox/os-capabilities.bench.ts b/benchmarks/stealth/sandbox/os-capabilities.bench.ts
-index 308e7d29..9af16791 100644
+index 308e7d2..9af1679 100644
 --- a/benchmarks/stealth/sandbox/os-capabilities.bench.ts
 +++ b/benchmarks/stealth/sandbox/os-capabilities.bench.ts
 @@ -135,9 +135,17 @@ const rootCompute: Record<string, () => unknown> = {
@@ -408,7 +410,7 @@ index 308e7d29..9af16791 100644
  export const config = defineBenchmarkConfig({
    benchmarkSlug: process.env.BENCHMARK_SLUG ?? 'os-capabilities',
 diff --git a/benchmarks/stealth/sandbox/providers.ts b/benchmarks/stealth/sandbox/providers.ts
-index e6921f3f..d8bd77a6 100644
+index e6921f3..d8bd77a 100644
 --- a/benchmarks/stealth/sandbox/providers.ts
 +++ b/benchmarks/stealth/sandbox/providers.ts
 @@ -49,6 +49,7 @@ import { amber } from '@computesdk/amber';
@@ -432,7 +434,7 @@ index e6921f3f..d8bd77a6 100644
      name: 'tangle',
      requiredEnvVars: ['TANGLE_API_KEY'],
 diff --git a/benchmarks/stealth/sandbox/resource-options.ts b/benchmarks/stealth/sandbox/resource-options.ts
-index 705bfce2..dce93009 100644
+index 705bfce..dce9300 100644
 --- a/benchmarks/stealth/sandbox/resource-options.ts
 +++ b/benchmarks/stealth/sandbox/resource-options.ts
 @@ -25,6 +25,7 @@ export const LARGE_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
@@ -453,8 +455,22 @@ index 705bfce2..dce93009 100644
    if (provider === 'sandbox0') {
      options.ttl = Math.ceil(timeoutMs / 1000);
      options.hardTtl = options.ttl;
+diff --git a/benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts b/benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts
+index 87e52d9..49d5b4c 100644
+--- a/benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts
++++ b/benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts
+@@ -143,6 +143,9 @@ const CPU_BURST_RESOURCE_OPTIONS: Record<string, CpuBurstResourceSpec> = {
+     { vcpus: 1, memMiB: 1024 },
+   ),
+   lithosbox: standard({ cpus: 1, memoryMb: 2048 }),
++  // floo's sizes are fixed (1/0.5, 2/2, 4/4, 8/16 vCPU/GiB) and a request runs on the smallest
++  // that holds it, so 1 vCPU / 2 GiB runs on its 2 vCPU / 2 GiB size.
++  floo: standard({ cpu: 1, memoryMiB: 2048 }),
+   // Modal's cpu value establishes the baseline; omitting cpuLimit preserves
+   // the burst capacity this benchmark is intended to measure.
+   modal: standard({ cpu: 0.5, memoryMiB: 2048 }),
 diff --git a/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts b/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
-index c6ced36f..e76d4aa7 100644
+index c6ced36..e76d4aa 100644
 --- a/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
 +++ b/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
 @@ -77,6 +77,7 @@ function pauseParticipant(p: ProviderConfig): ProviderConfig {
@@ -466,7 +482,7 @@ index c6ced36f..e76d4aa7 100644
  }
  
 diff --git a/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts b/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
-index 5dff15b6..1fa17aad 100644
+index 5dff15b..1fa17aa 100644
 --- a/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
 +++ b/benchmarks/stealth/sandbox/sandbox-reliability.providers.ts
 @@ -48,6 +48,7 @@ import { amber } from '@computesdk/amber';
@@ -490,7 +506,7 @@ index 5dff15b6..1fa17aad 100644
      name: 'tangle',
      requiredEnvVars: ['TANGLE_API_KEY'],
 diff --git a/benchmarks/stealth/sandbox/sandbox-soak.ts b/benchmarks/stealth/sandbox/sandbox-soak.ts
-index e5835ff1..4ccaad52 100644
+index e5835ff..4ccaad5 100644
 --- a/benchmarks/stealth/sandbox/sandbox-soak.ts
 +++ b/benchmarks/stealth/sandbox/sandbox-soak.ts
 @@ -96,6 +96,8 @@ export const SOAK_MAX_LIFETIME_MS: Record<string, number> = {
@@ -503,7 +519,7 @@ index e5835ff1..4ccaad52 100644
    offstage: 24 * 3_600_000,
  };
 diff --git a/benchmarks/stealth/sandbox/sizes.ts b/benchmarks/stealth/sandbox/sizes.ts
-index 00f7c382..ccf47020 100644
+index 00f7c38..ccf4702 100644
 --- a/benchmarks/stealth/sandbox/sizes.ts
 +++ b/benchmarks/stealth/sandbox/sizes.ts
 @@ -50,6 +50,14 @@ const allTiers = (
@@ -522,7 +538,7 @@ index 00f7c382..ccf47020 100644
    'run-cloud': allTiers((c, m) => ({ cpu: c, memory: m })),
    // Modal's VM runtime gives the guest one vCPU per core of cpuLimit. Request
 diff --git a/benchmarks/stealth/sandbox/volumes-adapters.ts b/benchmarks/stealth/sandbox/volumes-adapters.ts
-index e6a1045b..bd8f2bba 100644
+index e6a1045..bd8f2bb 100644
 --- a/benchmarks/stealth/sandbox/volumes-adapters.ts
 +++ b/benchmarks/stealth/sandbox/volumes-adapters.ts
 @@ -148,6 +148,7 @@ const CREATE_MOUNT_PROVIDERS: Array<Pick<VolumeAdapter, 'provider' | 'storageCla
@@ -534,7 +550,7 @@ index e6a1045b..bd8f2bba 100644
    { provider: 'beam', storageClass: 'object' },
    { provider: 'blaxel', storageClass: 'unknown' },
 diff --git a/package.json b/package.json
-index 2410e2ca..aa6c0769 100644
+index 2410e2c..aa6c076 100644
 --- a/package.json
 +++ b/package.json
 @@ -224,6 +224,7 @@
@@ -546,7 +562,7 @@ index 2410e2ca..aa6c0769 100644
      "@computesdk/gcp": "^0.1.34",
      "@computesdk/givemeanode": "^1.2.38",
 diff --git a/pricing.json b/pricing.json
-index 90a8dfe9..77518e9e 100644
+index 90a8dfe..77518e9 100644
 --- a/pricing.json
 +++ b/pricing.json
 @@ -684,6 +684,92 @@
