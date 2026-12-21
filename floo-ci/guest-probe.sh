@@ -1,4 +1,5 @@
 # Runs inside a floo sandbox (guest-probe.mts): where the CPU bench's dd|openssl pipeline loses
+# throughput against raw openssl, cross-vCPU wakeup cost, idle driver, steal; then fs-io on /tmp vs /dev/shm.
 # What one `node -v` costs: wall, user and system time of the first in this guest, then the mean of 20.
 if [ -n "$NODE_ONLY" ]; then
   TIMEFORMAT='wall_s=%R user_s=%U sys_s=%S'
@@ -14,7 +15,6 @@ if [ -n "$NODE_ONLY" ]; then
   echo "NODE after_drop_caches $( { time node -v > /dev/null; } 2>&1 )"
   exit 0
 fi
-# throughput against raw openssl, cross-vCPU wakeup cost, idle driver, steal; then fs-io on /tmp vs /dev/shm.
 t() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 N=$(nproc)
 st() { awk '/^cpu /{print $2+$3, $4, $5, $9}' /proc/stat; }
