@@ -15,7 +15,31 @@ echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 # Per-core speed now, so rounds on a busier host can be told apart.
 echo "CAL sha_1g_ms=$(ms sh -c 'head -c 1073741824 /dev/zero | openssl dgst -sha256')"
-if [ "${KIND%[0-9]}" = poll ]; then
+if [ "${KIND%[0-9]}" = blk ]; then
+  for q in /sys/block/vd*/queue; do d=$(basename $(dirname $q)); echo "BLK $d $(cat /sys/block/$d/size)s segs=$(cat $q/max_segments) segsize=$(cat $q/max_segment_size) max_kb=$(cat $q/max_sectors_kb) hw_kb=$(cat $q/max_hw_sectors_kb) sched=$(cat $q/scheduler) nr=$(cat $q/nr_requests) rot=$(cat $q/rotational) wc=$(cat $q/write_cache 2>/dev/null)"; done
+  echo "BLK mounts: $(grep -E ' / |/run/disk|/tmp ' /proc/mounts | tr '\n' ';')"
+  echo "BLK dirty: ratio=$(cat /proc/sys/vm/dirty_ratio) bg=$(cat /proc/sys/vm/dirty_background_ratio) $(mi)"
+  ds() { awk '$3 ~ /^vd/ && $8 > 0 {printf "%s w=%s wmerged=%s wsect=%s wms=%s r=%s rsect=%s ", $3, $8, $9, $10, $11, $4, $6}' /proc/diskstats; }
+  for r in 1 2 3; do
+    a=$(ds); t=$(ms sh -c "head -c 268435456 /dev/zero > /root/seq$r.bin && sync"); b=$(ds)
+    echo "BLK r$r seq_write_256m_ms=$t"; echo "BLK   before: $a"; echo "BLK   after:  $b"
+    rm -f /root/seq$r.bin; sync
+  done
+  python3 - <<'PY'
+import os, mmap, time
+# O_DIRECT writes from one buffer, 1 MiB per write: the device path with large requests where the buffer is contiguous.
+for mode in ("4k", "1m"):
+    bs = 4096 if mode == "4k" else 1 << 20
+    buf = mmap.mmap(-1, 2 << 20); buf.write(b"\1" * (2 << 20))
+    fd = os.open("/root/direct.bin", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_DIRECT, 0o644)
+    total = 64 << 20; n = total // bs
+    s = time.perf_counter()
+    for i in range(n): os.pwritev(fd, [memoryview(buf)[:bs]], i * bs)
+    os.fsync(fd); e = time.perf_counter() - s; os.close(fd)
+    print("BLK odirect_%s_64m: %.0f MB/s (%.1f us per write)" % (mode, total / e / 1e6, e / n * 1e6))
+os.unlink("/root/direct.bin")
+PY
+elif [ "${KIND%[0-9]}" = poll ]; then
   spawn() { python3 - "$@" <<'PY'
 import os, sys, time
 argv = sys.argv[1:]; n = 400; t = []
