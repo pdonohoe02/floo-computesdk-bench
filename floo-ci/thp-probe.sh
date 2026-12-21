@@ -2,9 +2,13 @@
 # Sets the guest's transparent huge pages, then times what the compute and filesystem benches run.
 THP=$1 KIND=$2
 st() { awk '/^cpu /{print $2+$3, $4, $5, $6, $9}' /proc/stat; }
-vm() { awk '/^(pgfault|pgmajfault|thp_fault_alloc|thp_fault_fallback|thp_collapse_alloc) /{printf "%s=%s ", $1, $2}' /proc/vmstat; }
+vm() { awk '/^(pgfault|pgmajfault|thp_fault_alloc|thp_collapse_alloc|pgmigrate_success|compact_migrate_scanned|compact_stall|compact_daemon_wake|pswpout|pgsteal_kswapd|pgsteal_direct|kswapd_low_wmark_hit_quickly|workingset_refault_anon) /{printf "%s=%s ", $1, $2}' /proc/vmstat; }
 mi() { awk '/^(MemTotal|MemFree|AnonPages|AnonHugePages|Shmem):/{printf "%s=%dM ", $1, $2/1024}' /proc/meminfo; }
-echo "$THP" > /sys/kernel/mm/transparent_hugepage/enabled || echo "FACT thp write refused"
+case $THP in
+  nocompact) echo never > /sys/kernel/mm/transparent_hugepage/enabled; echo 0 > /proc/sys/vm/compaction_proactiveness; echo 0 > /proc/sys/vm/watermark_boost_factor ;;
+  *) echo "$THP" > /sys/kernel/mm/transparent_hugepage/enabled || echo "FACT thp write refused" ;;
+esac
+echo "FACT compaction_proactiveness=$(cat /proc/sys/vm/compaction_proactiveness) watermark_boost_factor=$(cat /proc/sys/vm/watermark_boost_factor) watermark_scale_factor=$(cat /proc/sys/vm/watermark_scale_factor) extfrag=$(cat /proc/sys/vm/extfrag_threshold) min_free_kb=$(cat /proc/sys/vm/min_free_kbytes)"
 echo "FACT thp=$(cat /sys/kernel/mm/transparent_hugepage/enabled) defrag=$(cat /sys/kernel/mm/transparent_hugepage/defrag) nproc=$(nproc) $(mi)"
 echo "FACT egress=$(curl -s -m 5 https://checkip.amazonaws.com)"
 ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
