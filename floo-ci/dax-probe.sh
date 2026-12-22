@@ -64,6 +64,20 @@ tc() { # label
   echo "RUN typecheck $1 ms=$ms rc=$rc"; delta x y "$1"; [ $rc = 0 ] || tail -15 /tmp/tc.log; }
 small() { [ -d $T/hugepages-64kB ] && echo $1 > $T/hugepages-64kB/enabled; }
 case "${PLAN:-main}" in
+share)
+  # Two groups on these vCPUs, as a host has a sandbox beside its own CI: the type check at weight 200, and
+  # busy programs that give way to it, by weight 1 or by cpu.idle.
+  C=/sys/fs/cgroup; grep -q cpu $C/cgroup.subtree_control || { mkdir -p $C/rest; for p in $(cat $C/cgroup.procs); do echo $p > $C/rest/cgroup.procs 2>/dev/null; done; echo +cpu > $C/cgroup.subtree_control; }
+  echo "FACT controllers=$(cat $C/cgroup.controllers) on=$(cat $C/cgroup.subtree_control)"
+  mkdir -p $C/box $C/ci; echo 200 > $C/box/cpu.weight; echo $$ > $C/box/cgroup.procs
+  used() { awk '/^usage_usec/{print int($2/10000)}' $C/$1/cpu.stat; }
+  hogs() { for i in 1 2 3 4 5 6; do (echo $BASHPID > $C/ci/cgroup.procs; exec openssl speed -seconds 600 -bytes 1048576 -evp sha256) >/dev/null 2>&1 & done
+    for i in 1 2 3 4; do (echo $BASHPID > $C/ci/cgroup.procs; while :; do head -c 30000000 /dev/zero | sha256sum; sleep 0.02; done) >/dev/null 2>&1 & done; }
+  v() { # label
+    case $1 in alone) ;; w1) echo 0 > $C/ci/cpu.idle; echo 1 > $C/ci/cpu.weight; hogs;; idle) echo 1 > $C/ci/cpu.idle; hogs;; esac
+    sleep 1; a=$(used ci); tc $1; echo "SHARE $1 idle=$(cat $C/ci/cpu.idle) weight=$(cat $C/ci/cpu.weight) ci_ticks=$(( $(used ci)-a ))"
+    [ $1 = alone ] || { echo 1 > $C/ci/cgroup.kill; sleep 1; wait 2>/dev/null; }; }
+  v alone; v w1; v idle; v w1; v idle; v alone ;;
 wrap)
   X=$(find $R/repo/node_modules/.bun -path '*native-preview-linux-x64/lib/tsgo' -type f | head -1)
   cat > /tmp/w.c <<'C'
