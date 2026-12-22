@@ -100,6 +100,15 @@ jobs:
       - name: Door handshakes, idle
         if: steps.pick.outputs.run == '1' && matrix.name == 'tti-burst100'
         run: for n in 1 32 100 200; do for h in sandbox.getfloo.com sandbox.dev.getfloo.com api.getfloo.com; do node floo-ci/handshakes.mjs $h $n; done; done
+      # The soak's sandbox outlives the job: the next soak run on this ref reattaches to it and
+      # makes the 24h check, as ComputeSDK's daily shift does. So its state is kept and it is not swept.
+      - name: Restore soak state
+        if: steps.pick.outputs.run == '1' && matrix.name == 'soak'
+        uses: actions/cache/restore@v4
+        with:
+          path: results/sandbox_soak/state/floo.json
+          key: soak-state-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: soak-state-${{ github.ref_name }}-
       - name: Run ${{ matrix.name }}
         if: steps.pick.outputs.run == '1'
         run: |
@@ -109,17 +118,21 @@ jobs:
           export BURST_COUNT="${{ github.event.inputs.burst_count || '1000' }}"
           if [ -n "${{ matrix.preset }}" ]; then export FLOO_PRESET="${{ matrix.preset }}"; fi
           set +e
-          NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs --cpu-prof --cpu-prof-dir=$RUNNER_TEMP/prof --cpu-prof-interval=500" timeout "${{ matrix.minutes }}m" \
+          NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" timeout "${{ matrix.minutes }}m" \
             npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
           echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
           set -e
-          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/prof.tgz" prof && openssl cms -encrypt -binary -stream -aes256 -outform DER -in "$RUNNER_TEMP/prof.tgz" -out floo-ci-out/prof.tgz.cms floo-ci/profile-cert.pem
-          base64 -w 4000 floo-ci-out/prof.tgz.cms | sed "s/^/PROF /"
           stats=$(node floo-ci/stats.mjs "$log" || echo '{}')
           npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" > "floo-ci-out/scores/${{ matrix.name }}.jsonl" || true
           echo "| ${{ matrix.name }} | $stats | $(tr '\n' ' ' < "floo-ci-out/scores/${{ matrix.name }}.jsonl") |" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save soak state
+        if: always() && steps.pick.outputs.run == '1' && matrix.name == 'soak'
+        uses: actions/cache/save@v4
+        with:
+          path: results/sandbox_soak/state/floo.json
+          key: soak-state-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Sweep this job's leftover sandboxes
-        if: always() && steps.pick.outputs.run == '1'
+        if: always() && steps.pick.outputs.run == '1' && matrix.name != 'soak'
         run: |
           mkdir -p floo-ci-out/logs
           node floo-ci/sandboxes.mjs sweep /tmp/before.txt floo-ci-out/logs | tee floo-ci-out/sweep-${{ matrix.name }}.log
