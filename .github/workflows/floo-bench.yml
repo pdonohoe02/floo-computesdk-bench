@@ -58,7 +58,7 @@ jobs:
             local name=$1 file=$2; shift 2
             echo "::group::$name"
             set +e
-            NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" timeout 25m "${RUNNER[@]}" "$file" --provider floo --no-ingest "$@" 2>&1 | tee "floo-ci-out/logs/$name.log"
+            NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs --cpu-prof --cpu-prof-dir=$GITHUB_WORKSPACE/floo-ci-out/prof --trace-gc" timeout 25m "${RUNNER[@]}" "$file" --provider floo --no-ingest "$@" 2>&1 | tee "floo-ci-out/logs/$name.log"
             echo "exit=${PIPESTATUS[0]}" | tee -a "floo-ci-out/logs/$name.log"
             set -e
             echo "::endgroup::"
