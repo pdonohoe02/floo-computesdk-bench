@@ -221,6 +221,8 @@ export const task = defineTask<ProviderConfig>(async (ctx) => {
     );
   } finally {
     if (sandbox) {
+      const uname = await sandbox.runCommand('uname -v').catch(() => null); // after every timed step
+      console.log('uname -v:', uname?.stdout?.trim());
       const destroyStart = performance.now();
       try {
         await step('destroy', () =>
