@@ -7,6 +7,17 @@ snap() { { awk '/^cpu /{print "user",$2+$3;print "sys",$4;print "idle",$5;print 
   awk '$1=="some"{split($5,a,"=");print "psi_cpu_us",a[2]}' /proc/pressure/cpu 2>/dev/null; awk '$1=="some"{split($5,a,"=");print "psi_io_us",a[2]}' /proc/pressure/io 2>/dev/null
   } > /tmp/snap.$1; }
 delta() { echo "DELTA $3 $(awk 'NR==FNR{a[$1]=$2;next}{d=$2-a[$1]; if(d)printf "%s=%d ",$1,d}' /tmp/snap.$1 /tmp/snap.$2) mem_avail_mib=$(awk '/MemAvail/{print int($2/1024)}' /proc/meminfo)"; }
+case "${PLAN:-main}" in early:*)
+  ra=${PLAN#early:}
+  for b in vda vdb vdc; do echo $ra > /sys/block/$b/queue/read_ahead_kb; done
+  sed '/^if ! phase typecheck/,$d' /tmp/dax-benchmark.sh > /tmp/early.sh
+  snap a; last=a; n=0
+  BENCH_PROVIDER=floo bash /tmp/early.sh 2>/tmp/err.log | while IFS= read -r line; do
+    case "$line" in BENCH_PHASE*|BENCH_DISK*) n=$((n+1)); snap b$n; k=$(echo "$line" | cut -f2,3 | tr '\t' ' ')
+      echo "EARLY ra=$ra $k $(delta $last b$n x | grep -oE '(iowait|pgpgin|pgmajfault|idle|user|sys)=[0-9]+' | tr '\n' ' ')"; last=b$n;; esac
+  done
+  snap z; echo "EARLY ra=$ra rm_root $(delta $last z x | grep -oE '(sys|idle|user)=[0-9]+' | tr '\n' ' ')"
+  exit 0;; esac
 echo "FACT id=$(id -u) kernel=$(uname -r) clocksource=$(cat /sys/devices/system/clocksource/clocksource0/current_clocksource) idle=$(cat /sys/devices/system/cpu/cpuidle/current_driver)"
 echo "FACT thp=$(cat $T/enabled) defrag=$(cat $T/defrag) khugepaged_scan_ms=$(cat $T/khugepaged/scan_sleep_millisecs)"
 for d in $T/hugepages-*; do echo "FACT mthp $(basename $d) $(cat $d/enabled)"; done
@@ -32,6 +43,25 @@ tc() { # label
   echo "RUN typecheck $1 ms=$ms rc=$rc"; delta x y "$1"; [ $rc = 0 ] || tail -15 /tmp/tc.log; }
 small() { [ -d $T/hugepages-64kB ] && echo $1 > $T/hugepages-64kB/enabled; }
 case "${PLAN:-main}" in
+why)
+  zcat /proc/config.gz | grep -E 'INIT_ON|SCHED_STACK|DEBUG_LIST|PAGE_POISON|HARDENED|MITIGATION|PAGE_TABLE_CHECK|SLAB_FREELIST|RANDOM_KMALLOC|SHUFFLE|ZERO_CALL|FTRACE=|MEMCG=|DEBUG_VM|LIST_HARD|RESET_ON|EXT4|TMPFS|NUMA=' | tr '\n' ' ' | sed 's/^/FACT config2 /'; echo
+  find $R | wc -l | sed 's/^/FACT files /'
+  st() { for z in 16 64 2048; do printf "$z:"; for k in anon_fault_alloc anon_fault_fallback; do printf "%s," $(cat $T/hugepages-${z}kB/stats/$k); done; done; }
+  for v in always; do echo $v > $T/hugepages-64kB/enabled; echo "FACT set64=$(cat $T/hugepages-64kB/enabled)"; echo "MTHP before $(st)"; tc on64; echo "MTHP after $(st)"; echo never > $T/hugepages-64kB/enabled; done
+  echo "THPSTATUS shell $(grep THP /proc/self/status)"; bun -e 'console.log("THPSTATUS bun",require("fs").readFileSync("/proc/self/status","utf8").match(/THP.*/)[0],require("child_process").execSync("grep THP /proc/self/status").toString())'
+  (sleep 9; for p in $(pgrep -x 'tsgo|turbo|bun|node' | head -8); do echo "THPSTATUS running $(cat /proc/$p/comm) $(grep THP /proc/$p/status) $(grep -c ' nh ' /proc/$p/smaps) nh-vmas of $(grep -c VmFlags /proc/$p/smaps)"; done) & tc status; wait
+  T0=$(find node_modules -name tsgo -type f | head -3); echo "FACT tsgo $(echo $T0 | tr '\n' ' ') $(strings -n 6 $(echo $T0 | cut -d' ' -f1) 2>/dev/null | grep -m1 -E '^go1\.')"
+  (apt-get install -y -qq linux-perf strace >/dev/null 2>&1); P=$(ls /usr/bin/perf* | head -1)
+  F=$(find $R/repo/node_modules -path '*native-preview-linux-x64/lib/tsgo' -type f | head -1); echo "FACT bin $F"
+  cd $R/repo/packages/opencode; grep '"typecheck"' package.json; strace -f -c -o /tmp/st.txt $F --noEmit > /dev/null 2>&1; head -14 /tmp/st.txt | sed 's/^/STRACE /'
+  strace -f -e trace=madvise,prctl,mprotect,munmap -o /tmp/st2.txt $F --noEmit >/dev/null 2>&1; awk '{print $2,$3,$4}' /tmp/st2.txt | sed -E 's/0x[0-9a-f]+/X/g; s/[0-9]{4,}/N/g' | sort | uniq -c | sort -rn | head -12 | sed 's/^/STRACE2 /'
+  grep -o 'madvise(.*' /tmp/st2.txt | grep -o 'MADV_[A-Z]*' | sort | uniq -c | sed 's/^/MADV /'
+  cd $R/repo
+  $P record -a -e cpu-clock -F 499 -g -o /tmp/perf.data -- bun typecheck --force > /tmp/perf.log 2>&1; tail -2 /tmp/perf.log
+  $P report -i /tmp/perf.data --no-children -g none --sort comm,dso 2>/dev/null | grep -v '^#' | grep . | head -10 | sed 's/^/PERF /'
+  $P script -i /tmp/perf.data -F comm,ip,sym 2>/dev/null | awk 'function out(){ if(c!=""&&k){ t=c; m=0; for(i=n;i>=1&&m<9;i--){ if(s[i] ~ /entry_SYSCALL|do_syscall|asm_|exc_|ret_from|x64_sys_call/) continue; t=t ";" s[i]; m++ } cnt[t]++ } }
+    /^[^ \t]/{ out(); c=$1; n=0; k=0; next } NF>=2{ if(n==0 && $1 ~ /^ffffffff/) k=1; if($1 ~ /^ffffffff/) s[++n]=$2 } END{ out(); for(t in cnt) print cnt[t], t }' | sort -rn | grep -v idle | head -45 | sed 's/^/STACK /'
+  $P report -i /tmp/perf.data --children -g none --sort sym 2>/dev/null | grep '\[k\]' | head -60 | sed 's/^/CHILD /' ;;
 main)
   tc warm1; small always; tc mthp64_1; small never; tc warm2; small always; tc mthp64_2; small never
   echo 3 > /proc/sys/vm/drop_caches; tc dropped_cache

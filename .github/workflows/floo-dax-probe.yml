@@ -19,7 +19,7 @@ jobs:
       FLOO_APP_NAME: computesdk-bench
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
-      PLANS: 'main'
+      PLANS: 'early:128,early:1024,early:4096,early:128,early:1024,early:4096,why'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -31,6 +31,6 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
-      - run: npx tsx floo-ci/dax-probe.mts 2>&1
+      - run: mkdir -p /tmp/logs && npx tsx floo-ci/dax-probe.mts 2>&1 | tee /tmp/logs/probe.log
       - if: always()
-        run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt /tmp
+        run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt /tmp/logs
