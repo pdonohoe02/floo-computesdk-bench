@@ -34,7 +34,41 @@ for label in ("first", "again", "again"):
 print("TOUCH first-ish 1 proc x 4 GiB ms=%.0f" % touch(4, 1)); print("TOUCH again 1 proc x 4 GiB ms=%.0f" % touch(4, 1))
 PY
   exit 0;; esac
-case "${PLAN:-main}" in early:*)
+case "${PLAN:-main}" in install*)
+  # What each step before the type check waits for: every 200 ms the network's bytes, busy CPUs and what runs.
+  sed '/^if ! phase typecheck/,$d' /tmp/dax-benchmark.sh > /tmp/early.sh
+  python3 - <<'PY' &
+import os, time
+T0 = time.time()
+def net():
+    return sum(int(l.split(":")[1].split()[0]) for l in open("/proc/net/dev").readlines()[2:] if not l.strip().startswith("lo"))
+def disk():
+    return sum(int(l.split()[5]) for l in open("/proc/diskstats") if l.split()[2].startswith("vd")) * 512
+def cpu():
+    v = [int(x) for x in open("/proc/stat").readline().split()[1:9]]; return sum(v) - v[3] - v[4]
+def procs():
+    out = {}
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            f = open(f"/proc/{p}/stat").read(); name = f[f.index("(") + 1:f.rindex(")")]; r = f[f.rindex(")") + 2:].split()
+            if int(r[1]) != 2 and int(p) != os.getpid(): out[int(p)] = (name, int(r[11]) + int(r[12]))
+        except OSError: pass
+    return out
+n, d, c, p = net(), disk(), cpu(), procs()
+while not os.path.exists("/tmp/early.done"):
+    time.sleep(0.2); n2, d2, c2, p2 = net(), disk(), cpu(), procs()
+    use = {}
+    for pid, (name, t) in p2.items():
+        use[name] = use.get(name, 0) + t - p.get(pid, (0, 0))[1]
+    top = " ".join(f"{k}:{v}" for k, v in sorted(use.items(), key=lambda x: -x[1])[:5] if v)
+    print(f"LINE {time.time():.2f} net_mb={(n2-n)/1e6:.1f} disk_mb={(d2-d)/1e6:.1f} ticks={c2-c} {top} live={','.join(sorted({v[0] for k, v in p2.items() if k not in p}))[:80]}", flush=True)
+    n, d, c, p = n2, d2, c2, p2
+PY
+  BENCH_PROVIDER=floo BENCH_KEEP_ROOT=true PS4='+T ${EPOCHREALTIME} ' bash -x /tmp/early.sh 2>/tmp/x.log | while IFS= read -r l; do echo "$(date +%s.%2N) $l"; done
+  touch /tmp/early.done; wait
+  grep -E '^\+*T [0-9.]+ (run_priv|apt-get|env|sudo|curl|tar|unzip|git|bun|du|rm|sync|sh|node)' /tmp/x.log | cut -c1-170 | sed 's/^/STEP /'
+  grep -vE '^\+*T ' /tmp/x.log | tail -20 | sed 's/^/ERR /'
+  exit 0;; early:*)
   ra=${PLAN#early:}
   for b in vda vdb vdc; do echo $ra > /sys/block/$b/queue/read_ahead_kb; done
   sed '/^if ! phase typecheck/,$d' /tmp/dax-benchmark.sh > /tmp/early.sh
