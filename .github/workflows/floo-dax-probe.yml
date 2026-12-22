@@ -3,7 +3,7 @@ name: floo dax probe
 on:
   push:
     branches: [claude/project-thread-fhsply]
-    paths: [floo-ci/dax-probe.*, .github/workflows/floo-dax-probe.yml]
+    paths: [floo-ci/dax-probe.run]  # touch it to load prod with a probe
   workflow_dispatch: {}
 permissions:
   contents: read

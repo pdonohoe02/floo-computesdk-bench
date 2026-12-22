@@ -1,18 +1,19 @@
-# Diagnostic, on the runner alone: how background programs share physical cores (floo-ci/smt-probe.py).
-name: floo smt probe
+# Diagnostic, on the runner alone: which connections the DAX build's install waits for (floo-ci/dax-probe.sh, plan stall).
+name: floo runner probe
 on:
   push:
     branches: [claude/project-thread-fhsply]
-    paths: [floo-ci/smt-probe.py, .github/workflows/floo-smt-probe.yml]
+    paths: [.github/workflows/floo-smt-probe.yml]
   workflow_dispatch: {}
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    container: node:22
+    timeout-minutes: 8
     strategy:
       matrix: { machine: [1, 2] }
     steps:
       - uses: actions/checkout@v4
-      - run: lscpu | grep -E 'Thread|Core|Model name'; grep -E 'SCHED_CORE|SCHED_SMT' /boot/config-$(uname -r); sudo python3 floo-ci/smt-probe.py
+      - run: cp floo-ci/dax-probe.sh benchmarks/scripts/dax-benchmark.sh /tmp/ && PLAN=stall1 bash /tmp/dax-probe.sh
