@@ -59,6 +59,7 @@ import { uno } from '@computesdk/uno';
 import { upstash } from '@computesdk/upstash';
 import { vercel } from '@computesdk/vercel';
 import type { ProviderConfig } from './types.js';
+import { PROVIDER_SIZE_OPTIONS } from './sizes.js';
 
 /**
  * All provider benchmark configurations.
@@ -496,4 +497,12 @@ export const providers: ProviderConfig[] = [
  */
 export function lithosboxDefaultSandbox(p: ProviderConfig): ProviderConfig {
   return p.name === 'lithosbox' ? { ...p, sandboxOptions: undefined } : p;
+}
+
+/**
+ * floo on the small market size, for fs-io. No size asked for is floo's
+ * 1 vCPU / 512 MiB, below that tier. Every other provider is unchanged.
+ */
+export function flooSmallMarketSize(p: ProviderConfig): ProviderConfig {
+  return p.name === 'floo' ? { ...p, sandboxOptions: { ...p.sandboxOptions, ...PROVIDER_SIZE_OPTIONS.floo.small } } : p;
 }
