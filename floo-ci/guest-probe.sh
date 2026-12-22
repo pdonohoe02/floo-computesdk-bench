@@ -1,5 +1,20 @@
 # Runs inside a floo sandbox (guest-probe.mts): where the CPU bench's dd|openssl pipeline loses
 # throughput against raw openssl, cross-vCPU wakeup cost, idle driver, steal; then fs-io on /tmp vs /dev/shm.
+# What one `node -v` costs: wall, user and system time of the first in this guest, then the mean of 20.
+if [ -n "$NODE_ONLY" ]; then
+  TIMEFORMAT='wall_s=%R user_s=%U sys_s=%S'
+  ticks() { awk '/^cpu /{print "user="$2" sys="$4" idle="$5" iowait="$6" steal="$9}' /proc/stat; }
+  echo "NODE before $(ticks) version=$(readlink -f "$(command -v node)")"
+  echo "NODE first $( { time node -v > /dev/null; } 2>&1 )"
+  echo "NODE second $( { time node -v > /dev/null; } 2>&1 )"
+  echo "NODE after2 $(ticks)"
+  echo "NODE x20 $( { time for i in $(seq 20); do node -v > /dev/null; done; } 2>&1 )"
+  echo "NODE after22 $(ticks)"
+  echo "NODE faults $(node -e 'const r=process.resourceUsage();console.log(JSON.stringify({minor:r.minorPageFault,major:r.majorPageFault,user_us:r.userCPUTime,sys_us:r.systemCPUTime}))')"
+  sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
+  echo "NODE after_drop_caches $( { time node -v > /dev/null; } 2>&1 )"
+  exit 0
+fi
 t() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo $(( ($(date +%s%N) - s) / 1000000 )); }
 N=$(nproc)
 st() { awk '/^cpu /{print $2+$3, $4, $5, $9}' /proc/stat; }

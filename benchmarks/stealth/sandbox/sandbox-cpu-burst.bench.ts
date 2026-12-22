@@ -131,6 +131,15 @@ const CPU_BURST_RESOURCE_OPTIONS: Record<string, CpuBurstResourceSpec> = {
     { expectedCpu: CPU_BURST_RESOURCE_PROFILE.cpu },
     { templateId: 'base', timeout: 600_000 },
   ),
+  // FLOO_CPU_BURST_LIMIT tries a vCPU limit above the reserved core. floo's smallest size with
+  // 4 vCPUs has 4 GiB, so that run is not of the standard 2-GiB profile, and its note says so.
+  floo: process.env.FLOO_CPU_BURST_LIMIT
+    ? providerSpecific(
+        'floo reserves 1 CPU and may burst to the vCPU limit asked for; its size with 4 vCPUs has 4 GiB, not 2 GiB.',
+        { expectedCpu: 1, expectedMemoryMb: 4096 },
+        { cpu: 1, cpuLimit: Number(process.env.FLOO_CPU_BURST_LIMIT), memoryMiB: 2048 },
+      )
+    : standard({ cpu: 1, memoryMiB: 2048 }),
   gravixlayer: providerSpecific(
     'The shared provider registry pins gravixlayer to the 8-vCPU base-xlarge template; cpu-burst drops it so the provider default template applies.',
     { expectedCpu: CPU_BURST_RESOURCE_PROFILE.cpu },
