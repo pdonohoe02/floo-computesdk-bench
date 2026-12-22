@@ -123,7 +123,7 @@ jobs:
           for kv in ${{ matrix.env }}; do export "$kv"; done
           if [ -n "${{ matrix.preset }}" ]; then export FLOO_PRESET="${{ matrix.preset }}"; fi
           set +e
-          NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" timeout "${{ matrix.minutes }}m" \
+          NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs --import $GITHUB_WORKSPACE/floo-ci/cpu-probe.mjs" timeout "${{ matrix.minutes }}m" \
             npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
           echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
           set -e
