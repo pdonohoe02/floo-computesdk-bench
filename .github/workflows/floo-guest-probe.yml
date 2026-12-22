@@ -37,6 +37,8 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
-      - run: npx tsx floo-ci/guest-probe.mts 2>&1
+      - run: |
+          for i in 1 2 3 4 5; do NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" PROBE_NAME="back-to-back-$i" npx tsx floo-ci/guest-probe.mts 2>&1; done
+          for i in 1 2 3; do sleep 15; NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" PROBE_NAME="rested-$i" npx tsx floo-ci/guest-probe.mts 2>&1; done
       - if: always()
         run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt /tmp

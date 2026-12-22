@@ -20,7 +20,7 @@ const command = async (sb: any, args = ['sh', '-c', 'cat /etc/os-release']) => {
   const p = await sb.exec(args);
   await Promise.all([p.stdout.readText(), p.stderr.readText(), p.wait()]);
 };
-for (let i = 0; i < 4; i++) console.log(`tcp api=${(await tcp('api.getfloo.com'))[0]} sandbox=${(await tcp('sandbox.getfloo.com'))[0]}`);
+if (process.env.PROBE_TCP) for (let i = 0; i < 4; i++) console.log(`tcp api=${(await tcp('api.getfloo.com'))[0]} sandbox=${(await tcp('sandbox.getfloo.com'))[0]}`);
 
 async function one(name: string, wait: number, persistent: boolean) {
   const [create, sb]: [number, any] = await timed(() => client.sandboxes.create(app, image, persistent ? { experimentalPersistent: true } : {}));
@@ -36,11 +36,7 @@ async function one(name: string, wait: number, persistent: boolean) {
     await sb.terminate();
   }
 }
-for (let round = 0; round < 8; round++) {
-  await one('at-once', 0, true);
-  await one('after-500ms', 500, true);
-  await one('at-once-plain', 0, false);
-  await one('after-500ms-plain', 500, false);
-}
+// Three creates in this process, then the same in fresh processes: at once after one another, and after a rest.
+for (let i = 0; i < 3; i++) await one(process.env.PROBE_NAME ?? 'process', 0, true);
 client.close();
 process.exit(0);
