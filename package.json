@@ -288,6 +288,7 @@
     "e2b": "^2.67.1",
     "fflate": "^0.8.3",
     "floo-sandbox": "file:vendor/floo-sandbox-0.7.14-cpu.tgz",
+    "floo-sandbox-old": "npm:floo-sandbox@0.7.14",
     "gravixlayer": "^0.1.62",
     "microsandbox": "^0.7.16",
     "modal": "^0.11.2",

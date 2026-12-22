@@ -1,0 +1,32 @@
+# Diagnostic: two floo-sandbox builds, A/B on one runner and one sandbox (floo-ci/ab-probe.mts).
+name: floo ab probe
+on:
+  push:
+    branches: [claude/project-thread-rytzpw]
+    paths: [floo-ci/ab-probe.*, .github/workflows/floo-ab-probe.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+      FLOO_APP_NAME: computesdk-bench
+      FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+      FLOO_API_URL: https://api.getfloo.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+      - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - run: mkdir -p plogs && npx tsx floo-ci/ab-probe.mts 2>&1 | tee plogs/probe.log
+      - if: always()
+        run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt plogs
