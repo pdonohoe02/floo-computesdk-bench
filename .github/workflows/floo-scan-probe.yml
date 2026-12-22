@@ -19,8 +19,9 @@ jobs:
       FLOO_APP_NAME: computesdk-bench
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
-      SIZES: '1,2,4,8,1,2,4,8'
-      SCRIPT: scan-sizes.sh
+      SIZES: '1,1'
+      SCRIPT: scan-builds.sh
+      BUILDS: /tmp/build
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -31,6 +32,9 @@ jobs:
       - run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
+      - run: |
+          cp floo-ci/scan-like.js /tmp/ && node /tmp/scan-like.js > /dev/null
+          bash floo-ci/scan-build.sh /tmp/build
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
       - run: |
           set -o pipefail

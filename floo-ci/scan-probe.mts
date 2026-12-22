@@ -13,6 +13,11 @@ for (const [round, cpu] of (process.env.SIZES ?? '1,1').split(',').map(Number).e
     for (const name of [script, 'scan-micro.c', 'scan-like.js']) await sb.filesystem.writeFile(`/root/${name}`, read(name));
     await sb.filesystem.writeFile('/root/fs-io-workload.js', read('../benchmarks/stealth/scripts/fs-io-workload.js'));
     await sb.filesystem.writeFile('/root/stdout.js', read('../benchmarks/stealth/scripts/fs-io-stdout.js'));
+    // BUILDS: a directory of scan-build.sh's programs, carried as base64.
+    for (const b of process.env.BUILDS ? ['node', 'o2', 'pgo'] : []) {
+      await sb.filesystem.writeFile(`/root/${b}.b64`, readFileSync(`${process.env.BUILDS}/${b}`).toString('base64'));
+      await sb.runCommand(`base64 -d /root/${b}.b64 > /root/bin-${b}`);
+    }
     const r = await sb.runCommand(`bash /root/${script} 2>&1`, { timeout: 840_000 });
     console.log(`==== round ${round + 1} cpu=${cpu} ${sb.sandboxId}\n${r.stdout}${r.stderr}`);
   } finally {
