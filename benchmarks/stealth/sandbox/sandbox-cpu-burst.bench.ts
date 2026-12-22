@@ -143,6 +143,8 @@ const CPU_BURST_RESOURCE_OPTIONS: Record<string, CpuBurstResourceSpec> = {
     { vcpus: 1, memMiB: 1024 },
   ),
   lithosbox: standard({ cpus: 1, memoryMb: 2048 }),
+  // floo runs a 1 vCPU / 2 GiB request on its smallest size that holds it, 2 vCPU / 2 GiB.
+  floo: standard({ cpu: 1, memoryMiB: 2048 }),
   // Modal's cpu value establishes the baseline; omitting cpuLimit preserves
   // the burst capacity this benchmark is intended to measure.
   modal: standard({ cpu: 0.5, memoryMiB: 2048 }),
