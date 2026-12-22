@@ -1,0 +1,28 @@
+# Diagnostic: how much busy sandboxes slow another one beside them (floo-ci/neighbours.py).
+name: floo neighbours
+on:
+  push:
+    branches: [claude/project-thread-5j8u61]
+    paths: [floo-ci/neighbours.py, .github/workflows/floo-neighbours.yml]
+permissions:
+  contents: read
+concurrency:
+  group: floo-neighbours
+  cancel-in-progress: false
+jobs:
+  neighbours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+      FLOO_APP_NAME: computesdk-bench
+      FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+      FLOO_API_URL: https://api.getfloo.com
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install floo-sandbox
+      - run: date -u && python3 floo-ci/neighbours.py 4 && date -u

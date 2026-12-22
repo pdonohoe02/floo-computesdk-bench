@@ -1,0 +1,80 @@
+"""Does a busy sandbox slow its neighbour? python3 neighbours.py [busy]
+
+One 2 vCPU / 2 GiB sandbox does the same job with two workers alone, then beside `busy` (default 2)
+others of its size that each run eight busy workers, then with one worker per CPU it sees. The
+others may land on another host. Every sandbox is ended at the end.
+"""
+
+import os
+import statistics
+import sys
+import threading
+
+import floo_sandbox as floo
+
+ROUNDS = 7
+WORK = """
+import hashlib, multiprocessing as m, os, time
+def unit(_):
+    data = bytes(1 << 20)
+    for _ in range(150): hashlib.sha256(data).digest()
+    sum(i * i for i in range(400000))
+def timed(workers):
+    with m.Pool(workers) as pool:
+        began = time.monotonic(); pool.map(unit, range(16), chunksize=1)
+        return time.monotonic() - began
+print(os.cpu_count(), timed(2), timed(os.cpu_count()))
+"""
+BUSY = (
+    "import multiprocessing as m,time\n"
+    "def f(_):\n e=time.time()+{seconds}\n while time.time()<e: sum(range(10000))\n"
+    "m.Pool(8).map(f,range(8))"
+)
+
+
+def run(sandbox, code):
+    process = sandbox.exec("python3", "-c", code)
+    out = process.stdout.read()
+    if process.wait():
+        raise SystemExit(f"{sandbox.object_id}: {process.stderr.read()}")
+    return out
+
+
+def rounds(sandbox, said):
+    seen = [[float(n) for n in run(sandbox, WORK).split()] for _ in range(ROUNDS)]
+    cpus, two, each = zip(*seen)
+    print(
+        f"{said}: cpus={cpus[0]:g}"
+        f" two workers p50={statistics.median(two):.2f}s max={max(two):.2f}s |"
+        f" one per CPU p50={statistics.median(each):.2f}s max={max(each):.2f}s"
+    )
+
+
+def main():
+    bursters = int(sys.argv[1]) if len(sys.argv) > 1 else 2
+    app = floo.App.lookup(os.environ["FLOO_APP_NAME"], create_if_missing=True)
+    image = floo.Image.debian_slim()
+    boxes = []
+    try:
+        for _ in range(1 + bursters):
+            boxes.append(
+                floo.Sandbox.create(app=app, image=image, cpu=2, memory=2048, timeout=900)
+            )
+        victim, *others = boxes
+        print("victim", victim.object_id, "bursters", [box.object_id for box in others])
+        for box in boxes:
+            run(box, "print(1)")
+        rounds(victim, "alone")
+        threads = [
+            threading.Thread(target=run, args=(box, BUSY.format(seconds=60)), daemon=True)
+            for box in others
+        ]
+        for thread in threads:
+            thread.start()
+        rounds(victim, f"beside {bursters}")
+    finally:
+        for box in boxes:
+            box.terminate()
+
+
+main()
