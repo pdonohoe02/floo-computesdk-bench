@@ -1,0 +1,23 @@
+# Diagnostic: fs-io's scan and suite on the runners' own machines, to compare cores. Touches no sandbox.
+name: floo scan machines
+on:
+  push:
+    branches: [claude/project-thread-xv69in]
+    paths: [floo-ci/scan-machine.sh, .github/workflows/floo-scan-machines.yml]
+permissions:
+  contents: read
+jobs:
+  machine:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, namespace-profile-default]
+        n: [1, 2]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.24.0
+      - run: bash floo-ci/scan-machine.sh 2>&1

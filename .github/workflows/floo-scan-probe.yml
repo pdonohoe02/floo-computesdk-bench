@@ -3,7 +3,7 @@ name: floo scan probe
 on:
   push:
     branches: [claude/project-thread-xv69in]
-    paths: [floo-ci/scan-*, .github/workflows/floo-scan-probe.yml]
+    paths: [floo-ci/scan-go]  # this file alone starts it: it loads prod
   workflow_dispatch: {}
 permissions:
   contents: read
