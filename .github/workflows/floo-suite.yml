@@ -109,10 +109,11 @@ jobs:
           export BURST_COUNT="${{ github.event.inputs.burst_count || '1000' }}"
           if [ -n "${{ matrix.preset }}" ]; then export FLOO_PRESET="${{ matrix.preset }}"; fi
           set +e
-          NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" timeout "${{ matrix.minutes }}m" \
+          NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs --cpu-prof --cpu-prof-dir=$RUNNER_TEMP/prof --cpu-prof-interval=500" timeout "${{ matrix.minutes }}m" \
             npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
           echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
           set -e
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/prof.tgz" prof && openssl cms -encrypt -binary -stream -aes256 -outform DER -in "$RUNNER_TEMP/prof.tgz" -out floo-ci-out/prof.tgz.cms floo-ci/profile-cert.pem
           stats=$(node floo-ci/stats.mjs "$log" || echo '{}')
           npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" > "floo-ci-out/scores/${{ matrix.name }}.jsonl" || true
           echo "| ${{ matrix.name }} | $stats | $(tr '\n' ' ' < "floo-ci-out/scores/${{ matrix.name }}.jsonl") |" | tee -a "$GITHUB_STEP_SUMMARY"
