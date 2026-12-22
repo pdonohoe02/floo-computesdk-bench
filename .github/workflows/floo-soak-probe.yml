@@ -1,0 +1,61 @@
+# Temporary: the soak's 24h check after a short idle gap, so a pass or a fail is known in 40 minutes.
+# Shift 1 creates the box and checks it; nothing touches it for GAP_MIN; shift 2 reattaches, reads
+# every line written since and scores. One leg per kind of sandbox the adapter can create.
+name: floo soak probe
+on:
+  push:
+    branches: [claude/project-thread-qgpnf2]
+    paths: [.github/workflows/floo-soak-probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: persistent=${{ matrix.persistent }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        persistent: ['1', '0']
+    env:
+      FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+      FLOO_APP_NAME: computesdk-bench
+      FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+      FLOO_API_URL: https://api.getfloo.com
+      FLOO_PERSISTENT: ${{ matrix.persistent }}
+      SOAK_SHIFT_MS: '180000'
+      SOAK_ROLLOVER_CREATE_DELAY_MS: '0'
+      GAP_MIN: '25'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'pnpm'
+      - run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+      - name: Shift 1, gap, shift 2
+        run: |
+          shift_once() { npx tsx packages/benchsdk-runner/dist/bin.js run benchmarks/stealth/sandbox/sandbox-soak.bench.ts --provider floo --no-ingest --iterations 1 2>&1; }
+          date -u; shift_once
+          cp results/sandbox_soak/state/floo.json /tmp/after-1.json; cat /tmp/after-1.json; date -u
+          sleep "${GAP_MIN}m"
+          date -u; shift_once
+          cat results/sandbox_soak/state/floo.json; date -u
+      # By id: a sweep of everything new would also end another run's box.
+      - name: End this leg's box
+        if: always()
+        run: |
+          cat > end.mjs <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { FlooClient } from 'floo-sandbox';
+          const state = JSON.parse(readFileSync('results/sandbox_soak/state/floo.json', 'utf8'));
+          const client = new FlooClient({ apiKey: process.env.FLOO_API_KEY, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID });
+          for (const id of [state.sandboxId, ...(state.orphanedSandboxIds ?? [])].filter(Boolean)) {
+            await (await client.sandboxes.fromId(id)).terminate();
+            console.log('ended', id);
+          }
+          JS
+          node end.mjs
