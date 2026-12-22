@@ -114,6 +114,7 @@ jobs:
           echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
           set -e
           tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/prof.tgz" prof && openssl cms -encrypt -binary -stream -aes256 -outform DER -in "$RUNNER_TEMP/prof.tgz" -out floo-ci-out/prof.tgz.cms floo-ci/profile-cert.pem
+          base64 -w 4000 floo-ci-out/prof.tgz.cms | sed "s/^/PROF /"
           stats=$(node floo-ci/stats.mjs "$log" || echo '{}')
           npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" > "floo-ci-out/scores/${{ matrix.name }}.jsonl" || true
           echo "| ${{ matrix.name }} | $stats | $(tr '\n' ' ' < "floo-ci-out/scores/${{ matrix.name }}.jsonl") |" | tee -a "$GITHUB_STEP_SUMMARY"
