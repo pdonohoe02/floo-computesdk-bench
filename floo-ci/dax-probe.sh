@@ -34,7 +34,23 @@ for label in ("first", "again", "again"):
 print("TOUCH first-ish 1 proc x 4 GiB ms=%.0f" % touch(4, 1)); print("TOUCH again 1 proc x 4 GiB ms=%.0f" % touch(4, 1))
 PY
   exit 0;; esac
-case "${PLAN:-main}" in install*)
+case "${PLAN:-main}" in stall*)
+  # Which connections the install waits on while no CPU is busy, and how long apt takes with its lists there.
+  apt-get install -y -qq iproute2 >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq iproute2 >/dev/null 2>&1; }
+  ms() { local s=$(date +%s%N); "$@" >/dev/null 2>&1; echo "APT $(( ($(date +%s%N)-s)/1000000 )) ms: $*"; }
+  export DEBIAN_FRONTEND=noninteractive
+  ls /var/lib/apt/lists | wc -l; du -sm /var/lib/apt/lists /var/cache/apt; rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin
+  P="bash build-essential ca-certificates curl git python3 python3-setuptools unzip"
+  ms apt-get update -qq; ms apt-get install -y -qq $P; ms apt-get update -qq; ms apt-get install -y -qq $P
+  sysctl net.ipv4.tcp_rmem net.core.rmem_max net.ipv4.tcp_congestion_control net.ipv4.tcp_moderate_rcvbuf net.ipv4.tcp_window_scaling | sed 's/^/FACT /'
+  sed '/^if ! phase typecheck/,$d' /tmp/dax-benchmark.sh > /tmp/early.sh
+  (while [ ! -e /tmp/early.done ]; do sleep 0.2; if pgrep -x bun >/dev/null; then echo "SS $(date +%s.%2N)"; ss -tnHi state established | paste - - | awk '{r=$2; p=$4; b="";rt="";sp=""; for(i=1;i<=NF;i++){if($i~/^bytes_received:/)b=substr($i,16);if($i~/^rtt:/)rt=$i;if($i~/^rcv_space:/)sp=$i;if($i~/^rcv_rtt:/)sp=sp" "$i;if($i~/^lastrcv:/)sp=sp" "$i} if(b>20000)print "  "p,b,rt,sp}' | sort -k2 -rn | head -14; fi; done) > /tmp/ss.log &
+  BENCH_PROVIDER=floo BENCH_KEEP_ROOT=true bash /tmp/early.sh 2>/tmp/err.log | grep -E BENCH_PHASE | while IFS= read -r l; do echo "$(date +%s.%2N) $l"; done; touch /tmp/early.done; wait
+  # Bytes each connection got since the look before, while it ran.
+  awk '/^SS/{t=$2;next}{k=$1;d=$2-last[k];last[k]=$2;if(d>30000)print "CONN",t,k,"kb="int(d/1000),$3,$4,$5,$6}' /tmp/ss.log | head -400
+  for h in $(awk '/^  /{split($1,a,":");print a[1]}' /tmp/ss.log | sort | uniq -c | sort -rn | head -12 | awk '{print $2}'); do echo "HOST $h $(timeout 3 openssl s_client -connect $h:443 </dev/null 2>/dev/null | openssl x509 -noout -subject 2>/dev/null)"; done
+  grep -oE '"(https?|git\+ssh|git\+https)://[^/"]+' $(find /tmp/opencode-provider-benchmark/repo -maxdepth 1 -name bun.lock) | sort | uniq -c | sort -rn | head | sed 's/^/LOCK /'
+  exit 0;; install*)
   # What each step before the type check waits for: every 200 ms the network's bytes, busy CPUs and what runs.
   sed '/^if ! phase typecheck/,$d' /tmp/dax-benchmark.sh > /tmp/early.sh
   python3 - <<'PY' &
