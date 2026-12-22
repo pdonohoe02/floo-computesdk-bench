@@ -1,0 +1,22 @@
+# Temporary: shows which machine Namespace's default profile gives. No secrets, no benches.
+name: runner probe
+on:
+  push:
+    branches: [claude/project-thread-e7l00e]
+    paths: [.github/workflows/runner-probe.yml]
+permissions:
+  contents: read
+jobs:
+  where:
+    runs-on: namespace-profile-default
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          echo "cores=$(nproc) memory=$(free -g | awk '/^Mem/{print $2}')GB cpu=$(lscpu | sed -n 's/^Model name: *//p')"
+          for h in api.getfloo.com sandbox.getfloo.com dynamodb.us-east-1.amazonaws.com dynamodb.us-east-2.amazonaws.com dynamodb.us-west-2.amazonaws.com dynamodb.eu-central-1.amazonaws.com; do
+            for i in 1 2 3; do node floo-ci/handshakes.mjs $h 1; done
+          done
