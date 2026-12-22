@@ -8,6 +8,8 @@ on:
     inputs:
       script:
         default: ab-probe
+      sdk:
+        default: old
 permissions:
   contents: read
 jobs:
@@ -30,6 +32,6 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
-      - run: mkdir -p plogs && npx tsx floo-ci/${{ inputs.script || 'ab-probe' }}.mts 2>&1 | tee plogs/probe.log
+      - run: mkdir -p plogs && DIAG_SDK=${{ inputs.sdk }} npx tsx floo-ci/${{ inputs.script || 'ab-probe' }}.mts 2>&1 | tee plogs/probe.log
       - if: always()
         run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt plogs

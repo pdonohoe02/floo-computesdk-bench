@@ -1,7 +1,10 @@
 // Diagnostic: where a large write hangs. Published floo-sandbox 0.7.14 only, on a sandbox it
 // makes itself: disk speed inside the sandbox, then writes of growing size, each timed.
 import { randomBytes } from 'node:crypto';
-import { FlooClient } from 'floo-sandbox-old';
+import { FlooClient as Old } from 'floo-sandbox-old';
+import { FlooClient as New } from 'floo-sandbox';
+const FlooClient: any = process.env.DIAG_SDK === 'new' ? New : Old;
+console.log(`DIAG sdk=${process.env.DIAG_SDK ?? 'old'}`);
 import { floo } from '../benchmarks/src/floo.ts';
 
 const opts = { apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID };
