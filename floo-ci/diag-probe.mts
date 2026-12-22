@@ -5,14 +5,17 @@ import { FlooClient as Old } from 'floo-sandbox-old';
 import { FlooClient as New } from 'floo-sandbox';
 const FlooClient: any = process.env.DIAG_SDK === 'new' ? New : Old;
 console.log(`DIAG sdk=${process.env.DIAG_SDK ?? 'old'}`);
-import { floo } from '../benchmarks/src/floo.ts';
 
 const opts = { apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID };
 const t0 = performance.now();
 const ms = () => Math.round(performance.now() - t0);
-const made: any = await floo(opts).sandbox.create({});
-const id = made.sandboxId ?? made.getInstance?.()?.sandboxId ?? made.instance?.sandboxId;
-const sandbox: any = await new FlooClient(opts).sandboxes.fromId(id);
+// Made by the client it is probed with, alone: a second client on it went past the 8 public
+// connections a host takes of one sandbox, and fell back to the API.
+const client: any = new FlooClient(opts);
+const app = await client.apps.fromName(process.env.FLOO_APP_NAME ?? 'computesdk-bench', { createIfMissing: true });
+const sandbox: any = await client.sandboxes.create(app, client.images.fromRegistry('node:22'), {});
+const id = sandbox.sandboxId;
+console.log(`DIAG route=${process.env.DIAG_ROUTE ?? 'direct'}`);
 console.log(`DIAG ${ms()} created ${id}`);
 const run = async (cmd: string) => {
   const t = performance.now();
@@ -37,6 +40,5 @@ try {
   }
   await run('ls -la /root | head -30');
 } finally {
-  await made.destroy?.().catch?.(() => {});
   await sandbox.terminate?.().catch?.(() => {});
 }

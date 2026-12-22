@@ -10,6 +10,8 @@ on:
         default: ab-probe
       sdk:
         default: old
+      route:
+        default: direct
 permissions:
   contents: read
 jobs:
@@ -32,6 +34,8 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
       - run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - if: inputs.route == 'api'  # the door through a proxy that is not there: every call goes through floo's API
+        run: echo "HTTPS_PROXY=http://127.0.0.1:9" >> "$GITHUB_ENV" && echo "NO_PROXY=api.getfloo.com,registry.npmjs.org" >> "$GITHUB_ENV" && echo "DIAG_ROUTE=api" >> "$GITHUB_ENV"
       - run: mkdir -p plogs && DIAG_SDK=${{ inputs.sdk }} npx tsx floo-ci/${{ inputs.script || 'ab-probe' }}.mts 2>&1 | tee plogs/probe.log
       - if: always()
         run: node floo-ci/sandboxes.mjs sweep /tmp/before.txt plogs
