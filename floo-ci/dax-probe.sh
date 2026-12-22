@@ -7,7 +7,13 @@ snap() { { awk '/^cpu /{print "user",$2+$3;print "sys",$4;print "idle",$5;print 
   awk '$1=="some"{split($5,a,"=");print "psi_cpu_us",a[2]}' /proc/pressure/cpu 2>/dev/null; awk '$1=="some"{split($5,a,"=");print "psi_io_us",a[2]}' /proc/pressure/io 2>/dev/null
   } > /tmp/snap.$1; }
 delta() { echo "DELTA $3 $(awk 'NR==FNR{a[$1]=$2;next}{d=$2-a[$1]; if(d)printf "%s=%d ",$1,d}' /tmp/snap.$1 /tmp/snap.$2) mem_avail_mib=$(awk '/MemAvail/{print int($2/1024)}' /proc/meminfo)"; }
-case "${PLAN:-main}" in cpu)
+case "${PLAN:-main}" in smt*)
+  # Do this sandbox's own vCPUs get a physical core each? One sha256 pinned to each of n vCPUs, 4 s at a time.
+  for round in 1 2 3; do for n in 1 8 4 8; do for k in 1 2; do
+    b=$(awk '/^cpu /{print $9}' /proc/stat); rm -f /tmp/v.*
+    for i in $(seq 0 $((n-1))); do taskset -c $i openssl speed -seconds 4 -bytes 65536 -evp sha256 -mr 2>/dev/null | awk -F: '/^\+F/{printf "%d", $NF/1e6}' > /tmp/v.$i & done; wait
+    echo "VCPU $(date -u +%T) busy=$n each=$(for i in $(seq 0 $((n-1))); do printf "%s " "$(cat /tmp/v.$i)"; done)MB/s steal=$(( $(awk '/^cpu /{print $9}' /proc/stat)-b ))"
+  done; done; done; exit 0;; cpu)
   stl() { awk '/^cpu /{print $9}' /proc/stat; }
   for r in 1 2 3; do for n in 1 2 4 6 8; do a=$(stl); o=$(openssl speed -multi $n -seconds 2 -bytes 1048576 -evp sha256 2>/dev/null | tail -1 | awk '{print $NF}'); echo "CPU r$r n=$n MBps_each=$(echo "$o" | tr -d k | awk -v n=$n '{printf "%d",$1/1000/n}') steal_ticks=$(( $(stl)-a ))"; done; done
   python3 - <<'PY'
