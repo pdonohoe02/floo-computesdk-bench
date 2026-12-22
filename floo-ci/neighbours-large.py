@@ -2,8 +2,8 @@
 
     python3 neighbours-large.py
 
-Four small sandboxes, one at a time, time a two-worker job alone, then while two large ones run
-eight busy workers each. Prints how many cores' work each large one got, and every sandbox's id.
+Four small sandboxes, one at a time, time a two-worker job alone, then while each of two large ones
+in turn runs eight busy workers. Prints how many cores' work each large one got, and every sandbox's id.
 Takes about 3 minutes and ends every sandbox.
 """
 
@@ -72,15 +72,18 @@ def main():
             run(box, "print(1)")
         for victim in victims:
             rounds(victim, f"{victim.object_id} alone")
-        with ThreadPoolExecutor(len(others)) as pool:
-            busy = [pool.submit(run, box, BUSY.format(seconds=75)) for box in others]
-            time.sleep(5)
-            for victim in victims:
-                rounds(victim, f"{victim.object_id} beside the larges")
-            print("larges still busy:", [not job.done() for job in busy])
-            for job in busy:
-                cpus, cores = job.result().split()
-                print(f"a large: cpus={cpus}, did the work of {float(cores):.1f} cores")
+        for other in others:
+            with ThreadPoolExecutor(1) as pool:
+                busy = pool.submit(run, other, BUSY.format(seconds=42))
+                time.sleep(5)
+                for victim in victims:
+                    rounds(victim, f"{victim.object_id} while {other.object_id} is busy")
+                still = not busy.done()
+                cpus, cores = busy.result().split()
+            print(
+                f"{other.object_id}: cpus={cpus}, did the work of {float(cores):.1f} cores,"
+                f" busy to the end: {still}"
+            )
     finally:
         for box in boxes:
             box.terminate()
