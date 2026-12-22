@@ -28,9 +28,9 @@ try {
   await run('df -h /root /tmp | tail -n +1; mount | grep -E " / | /root " ; uname -r');
   await run('dd if=/dev/zero of=/root/dd.bin bs=1M count=128 conv=fsync 2>&1 | tail -1; rm -f /root/dd.bin');
   for (const mib of [1, 8, 9, 16, 32, 64, 128]) {
-    const data = randomBytes(mib << 20);
-    await timed(`write ${mib}MiB`, () => sandbox.filesystem.write(`/root/w-${mib}.bin`, data));
-    await timed(`read ${mib}MiB`, () => sandbox.filesystem.read(`/root/w-${mib}.bin`));
+    const data = randomBytes(mib << 20).toString('base64');
+    await timed(`write ${mib}MiB`, () => sandbox.filesystem.writeText(data, `/root/w-${mib}.txt`));
+    await timed(`read ${mib}MiB`, () => sandbox.filesystem.readText(`/root/w-${mib}.txt`));
   }
   await run('ls -la /root | head -30');
 } finally {
