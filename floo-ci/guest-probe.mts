@@ -22,21 +22,32 @@ const command = async (sb: any, args = ['sh', '-c', 'cat /etc/os-release']) => {
 };
 if (process.env.PROBE_TCP) for (let i = 0; i < 4; i++) console.log(`tcp api=${(await tcp('api.getfloo.com'))[0]} sandbox=${(await tcp('sandbox.getfloo.com'))[0]}`);
 
-async function one(name: string, wait: number, persistent: boolean) {
-  const [create, sb]: [number, any] = await timed(() => client.sandboxes.create(app, image, persistent ? { experimentalPersistent: true } : {}));
+const node = client.images.fromRegistry('node:22');
+const cat = ['sh', '-c', 'cat /etc/os-release'];
+const seen: Record<string, number[][]> = {};
+// A fresh sandbox, left alone half a second, then `calls` one after another, each timed.
+async function one(name: string, from: any, persistent: boolean, calls: ((sb: any) => Promise<unknown>)[]) {
+  const sb: any = await client.sandboxes.create(app, from, persistent ? { experimentalPersistent: true } : {});
   try {
-    if (wait > 0) await sleep(wait);
-    const [first] = await timed(() => command(sb));
-    const [second] = await timed(() => command(sb));
-    const [third] = await timed(() => command(sb, ['true']));
-    const [poll] = await timed(() => sb.poll());
-    const [stat] = await timed(() => sb.filesystem.stat('/etc/os-release').catch(() => null));
-    console.log(`${new Date().toISOString()} ${name} ${sb.sandboxId} create=${create} first=${first} second=${second} true=${third} poll=${poll} stat=${stat}`);
+    await sleep(500);
+    const took: number[] = [];
+    for (const call of calls) took.push((await timed(() => call(sb)))[0]);
+    (seen[name] ??= []).push(took);
   } finally {
     await sb.terminate();
   }
 }
-// Three creates in this process, then the same in fresh processes: at once after one another, and after a rest.
-for (let i = 0; i < 3; i++) await one(process.env.PROBE_NAME ?? 'process', 0, true);
+const run = (args: string[]) => (sb: any) => command(sb, args);
+const stat = (sb: any) => sb.filesystem.stat('/etc/os-release').catch(() => null);
+for (let round = 0; round < 9; round++) {
+  await one('cat,cat,cat', image, false, [run(cat), run(cat), run(cat)]);
+  await one('stat,cat,cat', image, false, [stat, run(cat), run(cat)]);
+  await one('true,cat,cat', image, false, [run(['/usr/bin/true']), run(cat), run(cat)]);
+  await one('sh,cat,cat', image, false, [run(['sh', '-c', ':']), run(cat), run(cat)]);
+  await one('sh,python-less ls,ls', image, false, [run(['sh', '-c', ':']), run(['ls', '-la', '/usr/bin']), run(['ls', '-la', '/usr/bin'])]);
+  await one('node22 cat,cat,cat', node, false, [run(cat), run(cat), run(cat)]);
+}
+const median = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor(all.length / 2)];
+for (const [name, rows] of Object.entries(seen)) console.log(`median ${name}: ${rows[0].map((_, at) => median(rows.map((row) => row[at]))).join(' ')}   all first: ${rows.map((row) => row[0]).join(' ')}`);
 client.close();
 process.exit(0);
