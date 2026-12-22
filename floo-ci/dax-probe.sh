@@ -7,6 +7,27 @@ snap() { { awk '/^cpu /{print "user",$2+$3;print "sys",$4;print "idle",$5;print 
   awk '$1=="some"{split($5,a,"=");print "psi_cpu_us",a[2]}' /proc/pressure/cpu 2>/dev/null; awk '$1=="some"{split($5,a,"=");print "psi_io_us",a[2]}' /proc/pressure/io 2>/dev/null
   } > /tmp/snap.$1; }
 delta() { echo "DELTA $3 $(awk 'NR==FNR{a[$1]=$2;next}{d=$2-a[$1]; if(d)printf "%s=%d ",$1,d}' /tmp/snap.$1 /tmp/snap.$2) mem_avail_mib=$(awk '/MemAvail/{print int($2/1024)}' /proc/meminfo)"; }
+case "${PLAN:-main}" in cpu)
+  stl() { awk '/^cpu /{print $9}' /proc/stat; }
+  for r in 1 2 3; do for n in 1 2 4 6 8; do a=$(stl); o=$(openssl speed -multi $n -seconds 2 -bytes 1048576 -evp sha256 2>/dev/null | tail -1 | awk '{print $NF}'); echo "CPU r$r n=$n MBps_each=$(echo "$o" | tr -d k | awk -v n=$n '{printf "%d",$1/1000/n}') steal_ticks=$(( $(stl)-a ))"; done; done
+  python3 - <<'PY'
+import mmap, os, time
+def touch(gib, procs):
+    s = time.perf_counter(); kids = []
+    for _ in range(procs):
+        pid = os.fork()
+        if not pid:
+            for g in range(gib):
+                m = mmap.mmap(-1, 1 << 30, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS); mv = memoryview(m); mv[::4096] = b"\1" * (1 << 18); globals().setdefault("keep", []).append((m, mv))
+            os._exit(0)
+        kids.append(pid)
+    for k in kids: os.waitpid(k, 0)
+    return (time.perf_counter() - s) * 1000
+for label in ("first", "again", "again"):
+    print("TOUCH %s 8 procs x 1 GiB ms=%.0f" % (label, touch(1, 8)), flush=True)
+print("TOUCH first-ish 1 proc x 4 GiB ms=%.0f" % touch(4, 1)); print("TOUCH again 1 proc x 4 GiB ms=%.0f" % touch(4, 1))
+PY
+  exit 0;; esac
 case "${PLAN:-main}" in early:*)
   ra=${PLAN#early:}
   for b in vda vdb vdc; do echo $ra > /sys/block/$b/queue/read_ahead_kb; done
@@ -43,6 +64,26 @@ tc() { # label
   echo "RUN typecheck $1 ms=$ms rc=$rc"; delta x y "$1"; [ $rc = 0 ] || tail -15 /tmp/tc.log; }
 small() { [ -d $T/hugepages-64kB ] && echo $1 > $T/hugepages-64kB/enabled; }
 case "${PLAN:-main}" in
+wrap)
+  X=$(find $R/repo/node_modules/.bun -path '*native-preview-linux-x64/lib/tsgo' -type f | head -1)
+  cat > /tmp/w.c <<'C'
+#include <sys/prctl.h>
+#include <unistd.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+int main(int c, char **v) { char p[4096]; ssize_t n = readlink("/proc/self/exe", p, sizeof p - 6); p[n] = 0; strcat(p, ".real");
+  if (access("/tmp/thp-on", F_OK) == 0) prctl(PR_SET_THP_DISABLE, 0, 0, 0, 0);
+  execv(p, v); perror(p); return 127; }
+C
+  gcc -O2 -static -o /tmp/w /tmp/w.c && mv $X $X.real && cp /tmp/w $X && chmod +x $X
+  st() { for z in 64 2048; do printf "$z:"; for k in anon_fault_alloc anon_fault_fallback; do printf "%s," $(cat $T/hugepages-${z}kB/stats/$k); done; done; }
+  peak() { (m=99999999; while sleep 0.3; do a=$(awk '/MemAvail/{print $2}' /proc/meminfo); [ $a -lt $m ] && m=$a && echo $((m/1024)) > /tmp/peak; done) & PK=$!; }
+  v() { # label thp-on 64k 2m
+    rm -f /tmp/thp-on; [ $2 = 1 ] && touch /tmp/thp-on; echo $3 > $T/hugepages-64kB/enabled; echo $4 > $T/hugepages-2048kB/enabled
+    b=$(st); peak; tc "$1"; kill $PK; echo "VAR $1 low_avail_mib=$(cat /tmp/peak) stats $b -> $(st)"; }
+  v control 0 never never; v m64 1 always never; v thp2m 1 never always; v both 1 always always
+  v control 0 never never; v m64 1 always never; v thp2m 1 never always ;;
 why)
   zcat /proc/config.gz | grep -E 'INIT_ON|SCHED_STACK|DEBUG_LIST|PAGE_POISON|HARDENED|MITIGATION|PAGE_TABLE_CHECK|SLAB_FREELIST|RANDOM_KMALLOC|SHUFFLE|ZERO_CALL|FTRACE=|MEMCG=|DEBUG_VM|LIST_HARD|RESET_ON|EXT4|TMPFS|NUMA=' | tr '\n' ' ' | sed 's/^/FACT config2 /'; echo
   find $R | wc -l | sed 's/^/FACT files /'
