@@ -57,7 +57,7 @@ try {
   const dir = realpathSync(join(process.cwd(), 'node_modules', 'floo-sandbox'));
   const { Host } = await import(pathToFileURL(join(dir, 'dist', 'carrier.js')).href);
   const call0 = Host.prototype.call;
-  const head = (m) => { const end = m.indexOf(0x0a); try { return [JSON.parse(Buffer.from(m.subarray(0, end < 0 ? m.length : end)).toString()), end < 0 ? 0 : m.length - end - 1]; } catch { return [{}, 0]; } };
+  const head = (m) => { if (Array.isArray(m)) { try { return [JSON.parse(Buffer.from(m[0]).toString()), m[1].length]; } catch { return [{}, 0]; } } const end = m.indexOf(0x0a); try { return [JSON.parse(Buffer.from(m.subarray(0, end < 0 ? m.length : end)).toString()), end < 0 ? 0 : m.length - end - 1]; } catch { return [{}, 0]; } };
   Host.prototype.call = async function (link, message) {
     const [h, sent] = head(message);
     const t0 = performance.now(), start = now();

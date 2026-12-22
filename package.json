@@ -287,7 +287,7 @@
     "dotenv": "^18.0.10",
     "e2b": "^2.67.1",
     "fflate": "^0.8.3",
-    "floo-sandbox": "file:vendor/floo-sandbox-0.7.13-named.tgz",
+    "floo-sandbox": "file:vendor/floo-sandbox-0.7.14-cpu.tgz",
     "gravixlayer": "^0.1.62",
     "microsandbox": "^0.7.16",
     "modal": "^0.11.2",
