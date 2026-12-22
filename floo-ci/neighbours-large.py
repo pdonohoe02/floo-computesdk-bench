@@ -2,13 +2,15 @@
 
     python3 neighbours-large.py
 
-Two small sandboxes each time a two-worker job alone, then while two large ones run eight busy
-workers each. Prints every sandbox's id. Takes about 3 minutes and ends every sandbox.
+Four small sandboxes, one at a time, time a two-worker job alone, then while two large ones run
+eight busy workers each. Prints how many cores' work each large one got, and every sandbox's id.
+Takes about 3 minutes and ends every sandbox.
 """
 
 import os
 import statistics
-import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import floo_sandbox as floo
 
@@ -25,11 +27,15 @@ def timed(workers):
         return time.monotonic() - began
 print(os.cpu_count(), timed(2), timed(os.cpu_count()))
 """
-BUSY = (
-    "import multiprocessing as m,time\n"
-    "def f(_):\n e=time.time()+{seconds}\n while time.time()<e: sum(range(10000))\n"
-    "m.Pool(8).map(f,range(8))"
-)
+BUSY = """
+import multiprocessing as m, os, time
+def f(seconds):
+    n, end = 0, time.time() + seconds
+    while time.time() < end: sum(range(10000)); n += 1
+    return n / seconds
+one = f(3)
+print(os.cpu_count(), sum(m.Pool(8).map(f, [{seconds}] * 8)) / one)
+"""
 
 
 def run(sandbox, code):
@@ -55,25 +61,26 @@ def main():
     image = floo.Image.debian_slim()
     boxes = []
     try:
-        for cpu, memory in ((2, 2048), (2, 2048), (4, 4096), (4, 4096)):
+        for cpu, memory in ((2, 2048),) * 4 + ((4, 4096),) * 2:
             boxes.append(
                 floo.Sandbox.create(app=app, image=image, cpu=cpu, memory=memory, timeout=900)
             )
-        victims, others = boxes[:2], boxes[2:]
+        victims, others = boxes[:4], boxes[4:]
         print("victims", [box.object_id for box in victims])
         print("bursters", [box.object_id for box in others])
         for box in boxes:
             run(box, "print(1)")
         for victim in victims:
             rounds(victim, f"{victim.object_id} alone")
-        threads = [
-            threading.Thread(target=run, args=(box, BUSY.format(seconds=90)), daemon=True)
-            for box in others
-        ]
-        for thread in threads:
-            thread.start()
-        for victim in victims:
-            rounds(victim, f"{victim.object_id} beside the larges")
+        with ThreadPoolExecutor(len(others)) as pool:
+            busy = [pool.submit(run, box, BUSY.format(seconds=75)) for box in others]
+            time.sleep(5)
+            for victim in victims:
+                rounds(victim, f"{victim.object_id} beside the larges")
+            print("larges still busy:", [not job.done() for job in busy])
+            for job in busy:
+                cpus, cores = job.result().split()
+                print(f"a large: cpus={cpus}, did the work of {float(cores):.1f} cores")
     finally:
         for box in boxes:
             box.terminate()
