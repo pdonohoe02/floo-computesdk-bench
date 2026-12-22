@@ -3,16 +3,18 @@
 import { randomBytes } from 'node:crypto';
 import { FlooClient as New } from 'floo-sandbox';
 import { FlooClient as Old } from 'floo-sandbox-old';
-import { floo } from '../benchmarks/src/floo.ts';
 
 const opts = { apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID };
-const made: any = await floo(opts).sandbox.create({});
-const id = made.sandboxId ?? made.getInstance?.()?.sandboxId ?? made.instance?.sandboxId;
-if (typeof id !== 'string') throw new Error(`no sandbox id: ${Object.keys(made)}`);
-const clients: Record<string, any> = {
-  new: await new New(opts).sandboxes.fromId(id),
-  old: await new Old(opts).sandboxes.fromId(id),
-};
+// A sandbox for each build, made by that build's own client: a host takes 8 public connections
+// of one sandbox, and two clients on one went past that and fell back to the API.
+const IMAGE = 'node:22';
+const made: Record<string, any> = {};
+for (const [which, Client] of [['new', New], ['old', Old]] as const) {
+  const client: any = new Client(opts);
+  const app = await client.apps.fromName(process.env.FLOO_APP_NAME ?? 'computesdk-bench', { createIfMissing: true });
+  made[which] = await client.sandboxes.create(app, client.images.fromRegistry(IMAGE), {});
+}
+const clients = made;
 const ms = (t: number) => Math.round(performance.now() - t);
 try {
   for (const mib of [128, 64]) {
@@ -34,6 +36,5 @@ try {
     for (const which of ['old', 'new']) console.log(`AB-SUMMARY ${mib}MiB ${which} write_p50=${med(seen[which].map((x) => x[0]))} read_p50=${med(seen[which].map((x) => x[1]))}`);
   }
 } finally {
-  await made.destroy?.().catch?.(() => {});
-  await clients.new.terminate?.().catch?.(() => {});
+  for (const sb of Object.values(made)) await sb.terminate?.().catch?.(() => {});
 }
