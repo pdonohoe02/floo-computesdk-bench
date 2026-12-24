@@ -1,4 +1,3 @@
 [
-  {"name": "sizes", "file": "floo-ci/sizes-check.mjs", "args": "", "env": ""},
-  {"name": "pause-resume", "file": "benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts", "args": "--iterations 3", "env": "BENCH_PAUSE_WAIT_MS=0"}
+  {"name": "cpu", "file": "benchmarks/stealth/sandbox/cpu.bench.ts", "args": "--iterations 3", "env": "", "patch": "market-sizes.patch"}
 ]
