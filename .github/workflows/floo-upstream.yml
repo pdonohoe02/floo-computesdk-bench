@@ -84,5 +84,7 @@ jobs:
         if: always()
         with:
           name: floo-upstream-${{ matrix.name }}
-          path: upstream/out
+          path: |
+            upstream/out
+            upstream/results
           if-no-files-found: warn
