@@ -1,0 +1,7 @@
+[
+  { "name": "os-capabilities", "file": "benchmarks/stealth/sandbox/os-capabilities.bench.ts", "args": "--iterations 3" },
+  { "name": "ci-capabilities", "file": "benchmarks/stealth/sandbox/sandbox-ci-capabilities.bench.ts", "args": "" },
+  { "name": "cpu", "file": "benchmarks/stealth/sandbox/cpu.bench.ts", "args": "--iterations 3" },
+  { "name": "cpu-burst", "file": "benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts", "args": "--iterations 5" },
+  { "name": "fs-io", "file": "benchmarks/stealth/sandbox/sandbox-fs-io.bench.ts", "args": "--iterations 3" }
+]
