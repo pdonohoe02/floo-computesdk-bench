@@ -76,6 +76,7 @@ jobs:
           npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
           echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
           npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" | tee "out/${{ matrix.name }}.jsonl" -a "$GITHUB_STEP_SUMMARY"
+          grep -rhoE '"(pauseError|errorMessage|error)": ?"[^"]{1,400}"' results 2>/dev/null | sort | uniq -c || true
       - name: Sweep this job's leftover sandboxes
         if: always()
         working-directory: upstream

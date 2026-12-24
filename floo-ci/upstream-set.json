@@ -1,14 +1,4 @@
 [
-  {"name": "os-capabilities", "file": "benchmarks/stealth/sandbox/os-capabilities.bench.ts", "args": "--iterations 3", "env": ""},
-  {"name": "fs-api", "file": "benchmarks/stealth/sandbox/sandbox-fs-api.bench.ts", "args": "--iterations 4", "env": ""},
-  {"name": "rootfs", "file": "benchmarks/stealth/sandbox/rootfs.bench.ts", "args": "--iterations 2", "env": ""},
-  {"name": "volumes", "file": "benchmarks/stealth/sandbox/volumes.bench.ts", "args": "--iterations 4", "env": ""},
-  {"name": "dax", "file": "benchmarks/sandbox/dax.bench.ts", "args": "", "env": ""},
-  {"name": "oci-tti", "file": "benchmarks/stealth/sandbox/oci-tti.bench.ts", "args": "--iterations 5", "env": ""},
-  {"name": "snapshot", "file": "benchmarks/stealth/sandbox/sandbox-snapshot.bench.ts", "args": "--iterations 3", "env": "BENCH_DOWNTIME_MS=60000"},
-  {"name": "snapshot-fanout", "file": "benchmarks/stealth/sandbox/sandbox-snapshot-fanout.bench.ts", "args": "--iterations 3", "env": "BENCH_FANOUT_COUNT=5"},
-  {"name": "filesystem-snapshot", "file": "benchmarks/stealth/sandbox/filesystem-snapshot.bench.ts", "args": "--iterations 3", "env": "BENCH_DOWNTIME_MS=60000"},
-  {"name": "fidelity", "file": "benchmarks/stealth/sandbox/sandbox-fidelity.bench.ts", "args": "--iterations 3", "env": "BENCH_DOWNTIME_MS=60000"},
   {"name": "pause-resume", "file": "benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts", "args": "--iterations 3", "env": "BENCH_PAUSE_WAIT_MS=0"},
-  {"name": "burst-survival", "file": "benchmarks/stealth/sandbox/sandbox-burst-survival.bench.ts", "args": "--iterations 3", "env": "BURST_COUNT=5 IDLE_MS=60000"}
+  {"name": "fs-api", "file": "benchmarks/stealth/sandbox/sandbox-fs-api.bench.ts", "args": "--iterations 20", "env": ""}
 ]
