@@ -1,3 +1,4 @@
 [
-  {"name": "pause-resume", "file": "benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts", "args": "--iterations 3", "env": "BENCH_PAUSE_WAIT_MS=0", "patch": "pause-persistent.patch"}
+  {"name": "sizes", "file": "floo-ci/sizes-check.mjs", "args": "", "env": ""},
+  {"name": "pause-resume", "file": "benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts", "args": "--iterations 3", "env": "BENCH_PAUSE_WAIT_MS=0"}
 ]

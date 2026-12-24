@@ -74,6 +74,7 @@ jobs:
           log="out/${{ matrix.name }}.log"
           for kv in ${{ matrix.env }}; do export "$kv"; done
           set +e
+          case "${{ matrix.file }}" in *.mjs) node "${{ matrix.file }}" 2>&1 | tee "$log"; exit "${PIPESTATUS[0]}";; esac
           npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
           echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
           npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" | tee "out/${{ matrix.name }}.jsonl" -a "$GITHUB_STEP_SUMMARY"
