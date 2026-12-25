@@ -60,8 +60,27 @@ C
   echo "$(mono) BENCH_PHASE cleanup 0" >> /root/marks; pkill -INT perf; sleep 3; sed 's/^/MARK /' /root/marks
   awk 'NR>1{print p, $1, $2"_"$3} {p=$1}' /root/marks | while read -r from to name; do echo "STEP $name $(awk -v a=$from -v b=$to 'BEGIN{printf "%.2f", b-a}') s"
     awk -v a=$from -v b=$to 'BEGIN{exit !(b-a>0.25)}' || continue
-    $PERF report -i /root/perf.data --time $from,$to --sort dso --stdio 2>/dev/null | grep -vE '^#|^$' | head -7 | sed 's/^/  DSO/'
-    $PERF report -i /root/perf.data --time $from,$to --sort comm,symbol --stdio 2>/dev/null | grep -E '\[k\]' | grep -vE 'idle|halt' | head -22 | sed 's/^/  SYM/'; done
+    $PERF script -i /root/perf.data --time $from,$to -F comm,ip,sym 2>/dev/null | python3 -c '
+import collections, re, sys
+G = [("selinux", "selinux|^avc_|^security_"), ("spinlock wait", "pv_queued_spin_lock_slow|pv_wait|kvm_wait"), ("spinlock", "spin_|queued_spin"), ("memcg", "memcg|mem_cgroup|charge|obj_cgroup"),
+  ("swap", "lzo|zswap|^zs_|swap|zspage"), ("clear or copy page", "clear_page|copy_page|copy_mc|copy_folio|_copy_to|_copy_from|memset|memcpy"), ("list check", "_valid_or_report"), ("fsnotify, audit", "fsnotify|audit"),
+  ("ipi, tlb", "smp_call|flush_|ipi|tlb"), ("slab", "slab|kmem_cache|kfree|kmalloc"), ("rcu", "rcu"), ("syscall entry", "do_syscall|entry_|exit_to_user"), ("path lookup", "d_lookup|path|dentry|dput|lockref|filldir|readdir"), ("fault, map", "fault|zap_|vma|mas_|filemap_map|next_upto|pte")]
+c = collections.Counter(); idle = user = 0; other = collections.Counter(); byc = collections.Counter()
+for l in sys.stdin:
+    f = l.split()
+    if len(f) < 3: continue
+    m = re.search(r"\s([0-9a-f]{8,16}) (.*)$", l)
+    if not m: continue
+    comm, ip, sym = l[:m.start()].strip(), m.group(1), m.group(2).strip()
+    if comm == "swapper" and re.search("idle|halt", sym): idle += 1; continue
+    if not ip.startswith("ffff"): user += 1; continue
+    for name, pat in G:
+        if re.search(pat, sym): c[name] += 1; break
+    else: c["other"] += 1; other[sym] += 1
+    byc[comm] += 1
+s = lambda n: "%.2f" % (n / 249)
+print("  CPUSEC idle", s(idle), "programs", s(user), "kernel", s(sum(c.values())), "|", ", ".join("%s %s" % (k, s(n)) for k, n in c.most_common()))
+print("  OTHER", ", ".join("%s %s" % (k, s(n)) for k, n in other.most_common(12))); print("  WHO", ", ".join("%s %s" % (k, s(n)) for k, n in byc.most_common(8)))'; done
   exit 0;; smt*)
   # Do this sandbox's own vCPUs get a physical core each? One sha256 pinned to each of n vCPUs, 4 s at a time.
   for round in 1 2 3; do for n in 1 8 4 8; do for k in 1 2; do
