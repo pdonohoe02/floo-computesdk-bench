@@ -87,9 +87,9 @@ print("  OTHER", ", ".join("%s %s" % (k, s(n)) for k, n in other.most_common(12)
     b=$(awk '/^cpu /{print $9}' /proc/stat); rm -f /tmp/v.*
     for i in $(seq 0 $((n-1))); do taskset -c $i openssl speed -seconds 4 -bytes 65536 -evp sha256 -mr 2>/dev/null | awk -F: '/^\+F/{printf "%d", $NF/1e6}' > /tmp/v.$i & done; wait
     echo "VCPU $(date -u +%T) busy=$n each=$(for i in $(seq 0 $((n-1))); do printf "%s " "$(cat /tmp/v.$i)"; done)MB/s steal=$(( $(awk '/^cpu /{print $9}' /proc/stat)-b ))"
-  done; done; done; exit 0;; cpu)
+  done; done; done; exit 0;; cpu[1-9])
   stl() { awk '/^cpu /{print $9}' /proc/stat; }
-  for r in 1 2 3; do for n in 1 2 4 6 8; do a=$(stl); o=$(openssl speed -multi $n -seconds 2 -bytes 1048576 -evp sha256 2>/dev/null | tail -1 | awk '{print $NF}'); echo "CPU r$r n=$n MBps_each=$(echo "$o" | tr -d k | awk -v n=$n '{printf "%d",$1/1000/n}') steal_ticks=$(( $(stl)-a ))"; done; done
+  for r in 1; do for n in 1 8; do a=$(stl); o=$(openssl speed -multi $n -seconds 2 -bytes 1048576 -evp sha256 2>/dev/null | tail -1 | awk '{print $NF}'); echo "CPU r$r n=$n MBps_each=$(echo "$o" | tr -d k | awk -v n=$n '{printf "%d",$1/1000/n}') steal_ticks=$(( $(stl)-a ))"; done; done
   python3 - <<'PY'
 import mmap, os, time
 def touch(gib, procs):
@@ -105,6 +105,7 @@ def touch(gib, procs):
     return (time.perf_counter() - s) * 1000
 for label in ("first", "again", "again"):
     print("TOUCH %s 8 procs x 1 GiB ms=%.0f" % (label, touch(1, 8)), flush=True)
+for w in range(3, 14, 3): print("TOUCH 8 procs, %d GiB in all ms=%.0f" % (w, touch(1, w) if w < 9 else touch(1, w)), flush=True)
 print("TOUCH first-ish 1 proc x 4 GiB ms=%.0f" % touch(4, 1)); print("TOUCH again 1 proc x 4 GiB ms=%.0f" % touch(4, 1))
 PY
   exit 0;; esac
