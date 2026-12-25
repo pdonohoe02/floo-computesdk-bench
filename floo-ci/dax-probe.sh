@@ -39,7 +39,48 @@ for k, c in n.most_common(14): print("BUSY %4d looks, %.2f to %.2f s: %s" % (c, 
   if [ "$PLAN" = prep1 ]; then step look apt-get update -qq; step look apt-get install -y -qq $P; else step plain apt-get update -qq; step plain apt-get install -y -qq $P; fi
   tail -5 /tmp/out.txt | sed 's/^/OUT /'; du -sm /var/lib/apt/lists /var/cache/apt | sed 's/^/SIZE /'
   step plain apt-get update -qq; step plain apt-get install -y -qq $P; step plain apt-get update -qq; step plain apt-get install -y -qq $P
-  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; where*|stacks*)
+  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; turbo*)
+  # What the build tool does while the type check runs: its CPU time by the second, its threads, and which locks it waits for.
+  apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq strace >/dev/null 2>&1; rm -rf /var/lib/apt/lists/*; grep -E 'PRETTY' /etc/os-release; uname -r; zcat /proc/config.gz 2>/dev/null | grep -E 'FUTEX|PARAVIRT_SPIN|FTRACE_SYSC|NR_CPUS='
+  echo always > $T/enabled; mount -o remount,huge=within_size /tmp
+  cat > /root/look.py <<'PY'
+import collections, os, re, subprocess, time
+def pids():
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if open("/proc/%s/comm" % p).read().strip() == "turbo" and len(os.listdir("/proc/%s/task" % p)) > 2: yield p
+        except OSError: pass
+while not (ps := list(pids())): time.sleep(0.02)
+p = max(ps, key=int); t0 = time.time(); last = None
+print("TURBO", p, open("/proc/%s/cmdline" % p).read().replace("\0", " ")[:200], flush=True)
+def cpu():
+    f = open("/proc/%s/stat" % p).read(); f = f[f.rindex(")") + 2:].split(); return int(f[11]), int(f[12])
+def threads():
+    n = collections.Counter()
+    for t in os.listdir("/proc/%s/task" % p):
+        try:
+            f = open("/proc/%s/task/%s/stat" % (p, t)).read(); g = f[f.rindex(")") + 2:].split(); n[f[f.index("(") + 1:f.rindex(")")]] += int(g[11]) + int(g[12])
+        except OSError: pass
+    return dict(n.most_common(6))
+i = 0
+try:
+    while True:
+        now = cpu(); al = [int(x) for x in open("/proc/stat").readline().split()[1:5]]
+        if last: print("TURBO +%2d s user %3d sys %3d ticks, idle %d, threads %s" % (time.time() - t0, now[0] - last[0][0], now[1] - last[0][1], al[3] - last[1][3], threads() if i % 4 == 0 else ""), flush=True)
+        last = now, al; i += 1
+        if i in (4, 14):
+            subprocess.run(["timeout", "-s", "INT", "0.6", "strace", "-f", "-q", "-o", "/root/st%d" % i, "-p", p], stderr=subprocess.DEVNULL)
+            c = collections.Counter(); a = collections.Counter(); r = collections.Counter()
+            for l in open("/root/st%d" % i):
+                m = re.search(r"\d+ +(?:<\.\.\. )?(\w+)", l); c[m.group(1) if m else "?"] += 1
+                m = re.search(r"futex\((0x\w+), (\w+), (\d+)", l)
+                if m: a[m.groups()] += 1
+                if (m := re.search(r"FUTEX_WAKE_PRIVATE, \d+\) += (\d+)", l)): r["woke " + m.group(1)] += 1
+            print("STRACE", c.most_common(8), a.most_common(12), r.most_common(4), flush=True)
+        time.sleep(1)
+except OSError: print("TURBO ended", threads if False else "")
+PY
+  python3 /root/look.py > /root/look.txt 2>&1 & BENCH_PROVIDER=floo bash /tmp/dax-benchmark.sh 2>/dev/null | grep -a BENCH_PHASE; sleep 1.5; cat /root/look.txt; exit 0;; where*|stacks*)
   # A whole build with 2 MiB pages while perf looks at every CPU 249 times a second: what the kernel does in each step.
   gcc -v >/dev/null 2>&1; cat > /tmp/keep.c <<'C'
 #define _GNU_SOURCE
