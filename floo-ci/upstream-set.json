@@ -1,8 +1,1 @@
-[
-  {
-    "name": "idle-halt",
-    "file": "floo-ci/idle-beside.mjs",
-    "args": "",
-    "env": ""
-  }
-]
+[{"name":"after-release","file":"floo-ci/after-release.mjs","args":"","env":""}]
