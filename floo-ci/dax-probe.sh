@@ -150,6 +150,26 @@ C
     rm -f /tmp/text-on; [ $2 = 1 ] && touch /tmp/text-on; echo $3 > $D/base_slice_ns
     (sleep 12; for p in $(pgrep -x tsgo | head -2); do echo "MAPS $1 $(awk '/FilePmdMapped|ShmemPmdMapped|^Rss/{a[$1]+=$2} END{for(k in a)printf "%s%d ",k,a[k]}' /proc/$p/smaps)"; done) & tc $1; }
   for i in 1 2; do v ctl$i 0 $b; v text$i 1 $b; v slice$i 0 24000000; v both$i 1 24000000; done; v ctl3 0 $b ;;
+heap*)
+  # With the type checker's code in huge pages: its heap in 64 KiB or 2 MiB pages too, and its collector run half as often.
+  X=$(find $R/repo/node_modules/.bun -path '*native-preview-linux-x64/lib/tsgo' -type f | head -1); L=$(dirname $X)
+  for m in never always; do mkdir -p /h$m; mount -t tmpfs -o huge=$m,size=1g t /h$m; cp -r $L/. /h$m/; done
+  cat > /tmp/w.c <<'C'
+#include <sys/prctl.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <stdio.h>
+int main(int c, char **v) { int h = access("/tmp/text-on", F_OK) == 0;
+  if (h) prctl(PR_SET_THP_DISABLE, 0, 0, 0, 0);
+  if (access("/tmp/gogc-on", F_OK) == 0) setenv("GOGC", "200", 1);
+  execv(h ? "/halways/tsgo" : "/hnever/tsgo", v); perror("exec"); return 127; }
+C
+  gcc -O2 -static -o /tmp/w /tmp/w.c && mv $X /tmp/tsgo.real && cp /tmp/w $X && chmod +x $X
+  v() { # label text 64k 2m gogc
+    rm -f /tmp/text-on /tmp/gogc-on; [ $2 = 1 ] && touch /tmp/text-on; [ $5 = 1 ] && touch /tmp/gogc-on
+    echo $3 > $T/hugepages-64kB/enabled; echo $4 > $T/hugepages-2048kB/enabled
+    (m=99999999; while sleep 0.3; do a=$(awk '/MemAvail/{print $2}' /proc/meminfo); [ $a -lt $m ] && m=$a && echo $((m/1024)) > /tmp/peak; done) & K=$!; tc $1; kill $K; echo "VAR $1 low_avail_mib=$(cat /tmp/peak)"; }
+  for i in 1 2; do v ctl$i 0 never never 0; v text$i 1 never never 0; v h64$i 1 always never 0; v h2m$i 1 never always 0; v gogc$i 1 never never 1; done; v ctl3 0 never never 0 ;;
 share)
   # Two groups on these vCPUs, as a host has a sandbox beside its own CI: the type check at weight 200, and
   # busy programs that give way to it, by weight 1 or by cpu.idle.
