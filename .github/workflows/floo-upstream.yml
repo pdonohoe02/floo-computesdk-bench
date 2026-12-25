@@ -67,7 +67,7 @@ jobs:
           if [ -n "${{ matrix.sdk }}" ]; then
             for dir in node_modules/.pnpm/floo-sandbox@*/node_modules/floo-sandbox; do put "${{ matrix.sdk }}" "$dir"; done
           fi
-          put 0.9.1 floo-ci/node_modules/floo-sandbox-next
+          put 0.9.2 floo-ci/node_modules/floo-sandbox-next
           mkdir -p floo-ci/node_modules && ln -s "$(realpath node_modules/@computesdk/floo/../../floo-sandbox 2>/dev/null || ls -d "$PWD"/node_modules/.pnpm/floo-sandbox@*/node_modules/floo-sandbox | head -1)" floo-ci/node_modules/floo-sandbox # for the sweep
           echo "@computesdk/floo $(node -p "require('./node_modules/@computesdk/floo/package.json').version")"
       - name: Record sandboxes before the run

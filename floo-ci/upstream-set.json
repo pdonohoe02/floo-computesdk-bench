@@ -1,5 +1,5 @@
 [
   {"name": "burst-ab", "file": "floo-ci/burst-ab.mjs", "args": "", "env": "N=30 PAIRS=3"},
-  {"name": "tti-30", "file": "benchmarks/sandbox/tti.bench.ts", "args": "--iterations 30 --concurrency 30", "env": "X=1", "sdk": "0.9.1"},
-  {"name": "oci-tti", "file": "benchmarks/stealth/sandbox/oci-tti.bench.ts", "args": "", "env": "X=1", "sdk": "0.9.1"}
+  {"name": "tti-30", "file": "benchmarks/sandbox/tti.bench.ts", "args": "--iterations 30 --concurrency 30", "env": "X=1", "sdk": "0.9.2"},
+  {"name": "oci-tti", "file": "benchmarks/stealth/sandbox/oci-tti.bench.ts", "args": "", "env": "X=1", "sdk": "0.9.2"}
 ]
