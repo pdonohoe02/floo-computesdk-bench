@@ -1,3 +1,4 @@
 [
-  {"name": "pause-resume", "file": "benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts", "args": "--iterations 3", "env": "BENCH_PAUSE_WAIT_MS=0"}
+  {"name": "burst-split", "file": "floo-ci/burst-split.mjs", "args": "", "env": "N=30"},
+  {"name": "tti-30", "file": "benchmarks/sandbox/tti.bench.ts", "args": "--iterations 30 --concurrency 30", "env": "X=1"}
 ]

@@ -5,7 +5,7 @@ name: floo upstream
 
 on:
   push:
-    branches: [claude/project-thread-ubzyxg]
+    branches: [claude/project-thread-c47j7e]
     paths: [floo-ci/upstream-set.json]
   workflow_dispatch: {}
 
