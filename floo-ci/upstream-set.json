@@ -1,3 +1,6 @@
 [
-  {"name": "fs-snapshot", "file": "benchmarks/stealth/sandbox/filesystem-snapshot.bench.ts", "args": "--iterations 3"}
+  {"name": "fs-snapshot", "file": "benchmarks/stealth/sandbox/filesystem-snapshot.bench.ts", "args": "--iterations 3"},
+  {"name": "fidelity", "file": "benchmarks/stealth/sandbox/sandbox-fidelity.bench.ts", "args": "--iterations 3"},
+  {"name": "fanout", "file": "benchmarks/stealth/sandbox/sandbox-snapshot-fanout.bench.ts", "args": "--iterations 3"},
+  {"name": "snapshot", "file": "benchmarks/stealth/sandbox/sandbox-snapshot.bench.ts", "args": "--iterations 3"}
 ]
