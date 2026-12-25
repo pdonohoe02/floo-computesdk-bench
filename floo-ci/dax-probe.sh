@@ -7,7 +7,7 @@ snap() { { awk '/^cpu /{print "user",$2+$3;print "sys",$4;print "idle",$5;print 
   awk '$1=="some"{split($5,a,"=");print "psi_cpu_us",a[2]}' /proc/pressure/cpu 2>/dev/null; awk '$1=="some"{split($5,a,"=");print "psi_io_us",a[2]}' /proc/pressure/io 2>/dev/null
   } > /tmp/snap.$1; }
 delta() { echo "DELTA $3 $(awk 'NR==FNR{a[$1]=$2;next}{d=$2-a[$1]; if(d)printf "%s=%d ",$1,d}' /tmp/snap.$1 /tmp/snap.$2) mem_avail_mib=$(awk '/MemAvail/{print int($2/1024)}' /proc/meminfo)"; }
-speed() { echo "SPEED host=$(curl -s -m 5 https://checkip.amazonaws.com | sha256sum | cut -c1-6) $(for n in 1 4 8; do printf 'sha%s=%s ' $n $(openssl speed -multi $n -seconds 1 -bytes 65536 -evp sha256 2>/dev/null | tail -1 | awk '{print int($NF/1000)}'); done) $(python3 -c '
+speed() { echo "SPEED $(date -u +%T) host=$(curl -s -m 5 https://checkip.amazonaws.com | sha256sum | cut -c1-2) $(for n in 1 1 $(nproc); do printf 'sha%s=%s ' $n $(openssl speed -multi $n -seconds 1 -bytes 65536 -evp sha256 2>/dev/null | tail -1 | awk '{print int($NF/1000)}'); done) $(python3 -c '
 import time
 b = bytearray(256 << 20); t = time.perf_counter()
 for _ in range(4): c = bytes(b)

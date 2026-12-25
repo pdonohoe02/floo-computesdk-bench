@@ -6,7 +6,7 @@ const opts = { apiKey: process.env.FLOO_API_KEY!, apiUrl: process.env.FLOO_API_U
 const probe = readFileSync(new URL('./dax-probe.sh', import.meta.url), 'utf8');
 const bench = readFileSync(new URL('../benchmarks/scripts/dax-benchmark.sh', import.meta.url), 'utf8');
 for (const plan of (process.env.PLANS ?? 'main').split(',')) {
-  const sb: any = await floo(opts).sandbox.create({ cpu: 8, memoryMiB: 16384, timeout: 900_000 });
+  const sb: any = await floo(opts).sandbox.create({ cpu: plan === 'cpu0' ? 2 : 8, memoryMiB: plan === 'cpu0' ? 2048 : 16384, timeout: 900_000 });
   try {
     await sb.filesystem.writeFile('/tmp/dax-probe.sh', probe);
     await sb.filesystem.writeFile('/tmp/dax-benchmark.sh', bench);
