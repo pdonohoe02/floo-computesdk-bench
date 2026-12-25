@@ -145,11 +145,13 @@ C
   v() { awk -v k=$1 '$1==k{print $2}' /proc/vmstat; }
   w() { # label page-cluster boost swappiness each
     find /tmp -type f -exec cat {} + > /dev/null; sysctl -qw vm.page-cluster=$2 vm.watermark_boost_factor=$3 vm.swappiness=$4
-    zo=$(v zswpout); zi=$(v zswpin); sp=$(v thp_split_page); cs=$(v compact_stall); r=$(/usr/lib/heap 8 $5)
+    zo=$(v zswpout); zi=$(v zswpin); sp=$(v thp_split_page); cs=$(v compact_stall); r=$(timeout 30 /usr/lib/heap 8 $5 || { pkill -x heap; sleep 1; echo "wall=30.0+ stopped"; })
     echo "SWAP $1 each=$5 $r zswpout=$(( $(v zswpout)-zo )) zswpin=$(( $(v zswpin)-zi )) split=$(( $(v thp_split_page)-sp )) compact=$(( $(v compact_stall)-cs )) oom=$(v oom_kill)"; }
+  L=/sys/kernel/mm/lru_gen/enabled; cat $L
   w fits 3 15000 60 1300
-  for r in 1 2; do for o in $( [ $r = 1 ] && echo now one noboost both both200 || echo both200 both noboost one now ); do case $o in
-    now) w now 3 15000 60 1700;; one) w one 0 15000 60 1700;; noboost) w noboost 3 0 60 1700;; both) w both 0 0 60 1700;; both200) w both200 0 0 200 1700;; esac; done; done
+  for r in 1 2 3 4 5; do for m in 1700 1800; do for o in $( [ $((r%2)) = 1 ] && echo gen3 gen0 old3 old0 || echo old0 old3 gen0 gen3 ); do
+    case $o in gen*) echo y > $L;; old*) echo n > $L;; esac; w $o ${o#???} 15000 60 $m; done; done; done
+  echo y > $L
   exit 0;; ahead)
   # The whole build with 2 MiB pages, whose memory fills in its type check: as it is, with the kernel making
   # room earlier, with it taking unused files in /tmp before programs' own, with both, and with the build on the disk.
