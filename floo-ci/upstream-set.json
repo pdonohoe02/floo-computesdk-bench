@@ -1,13 +1,7 @@
 [
   {
-    "name": "idle-cpu",
-    "file": "floo-ci/idle-cpu.mjs",
-    "args": "",
-    "env": ""
-  },
-  {
-    "name": "idle-cpu-2",
-    "file": "floo-ci/idle-cpu.mjs",
+    "name": "idle-beside",
+    "file": "floo-ci/idle-beside.mjs",
     "args": "",
     "env": ""
   }
