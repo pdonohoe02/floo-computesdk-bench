@@ -9,7 +9,7 @@ const mountPath = '/mnt/bench-volume';
 const volume = await compute.volume.create({ name });
 const ms = async <T,>(f: () => Promise<T>): Promise<[number, T]> => { const s = performance.now(); const r = await f(); return [Math.round(performance.now() - s), r]; };
 try {
-  for (const steps of (process.env.STEPS ?? 'gaps,dirty,gaps').split(',')) {
+  for (const steps of (process.env.STEPS ?? 'gaps,dirty,cost').split(',')) {
     const [created, sb] = await ms<any>(() => compute.sandbox.create({ timeout: 600_000, volumes: [{ volume, mountPath }] }));
     try {
       const [first] = await ms(() => sb.runCommand('true'));

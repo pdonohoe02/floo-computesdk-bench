@@ -111,9 +111,35 @@ def dirty(d="/var/tmp/d"):
             p = f"{d}/x"; a = sh(f"head -c {256 * MIB} /dev/zero > {p}"); b = ms(os.sync); os.unlink(p); os.sync()
             c = ms(write, p, 256 * MIB, MIB, False); e = ms(os.sync); os.unlink(p); os.sync()
             print(f"dirty {ratio}/{back}: head {a} + sync {b} = {a + b:.0f} ms; 1 MiB blocks {c} + {e} = {c + e:.0f} ms")
+def loops():
+    n = 1000; got = []
+    for body in ("(:)", "/bin/true", "head -c 65536 /dev/zero >/dev/null", "sync"):
+        t = min(sh(f"for i in $(seq {n}); do {body}; done") for _ in range(4)); got.append(f"{body.split()[0]} {t / n * 1000:.0f}")
+    big = ms(lambda: [os.getppid() for _ in range(300000)]); return f"us each: {', '.join(got)}; 300k getppid {big} ms; bench loop {[sh(LOOP.format(d=f'/var/tmp/z{time.time_ns()}', s='sync')) for _ in range(3)]}"
+def cost():
+    print("as it is:", loops())
+    print(out("ls /dev/cpu/0; grep -c . /proc/kallsyms"))
+    try:
+        fd = os.open("/dev/cpu/0/msr", os.O_RDWR); was = int.from_bytes(os.pread(fd, 8, 0x48), "little"); print("SPEC_CTRL", hex(was))
+        os.pwrite(fd, (was & ~(1 << 10)).to_bytes(8, "little"), 0x48); print("reads", hex(int.from_bytes(os.pread(fd, 8, 0x48), "little"))); print("without that bit:", loops())
+        os.pwrite(fd, was.to_bytes(8, "little"), 0x48); print("as it was:", loops())
+    except OSError as e: print("no msr", e)
+    print(out("apt-get update -qq && apt-get install -y -qq linux-perf 2>&1 | tail -1; echo 0 > /proc/sys/kernel/kptr_restrict; echo -1 > /proc/sys/kernel/perf_event_paranoid"))
+    for name, body in (("head null", "head -c 65536 /dev/zero >/dev/null"), ("bench loop", "head -c 65536 /dev/zero >/var/tmp/y$i && sync")):
+        subprocess.run(["sh", "-c", f"perf record -e cpu-clock -F 10000 -a -g -o /tmp/p.data -- sh -c 'for i in $(seq 4000); do {body}; done'"], capture_output=True)
+        said = out("perf report -i /tmp/p.data --no-children -g none --sort sym 2>/dev/null | grep -v '^#' | grep .").splitlines()
+        sums = {}
+        for line in said:
+            part, kind, sym = line.split()[0], line.split()[1], line.split()[2]
+            group = "user" if kind == "[.]" else next((g for g, k in (("security", ("selinux", "avc_", "security_", "sidtab", "cap_")), ("memcg", ("memcg", "page_counter", "charge", "lruvec")), ("maple", ("mas_", "mt_")), ("fault", ("fault",)), ("fork/mm", ("zap", "unmap", "rmap", "tlb", "vma", "mmap", "pte")), ("slab", ("kmem", "slab", "kfree", "kmalloc")), ("rcu", ("rcu",)), ("idle", ("poll_idle", "halt")), ("perf", ("perf",)), ("ext4/jbd2", ("ext4", "jbd2")), ("block", ("blk", "bio", "virtio", "vm_notify", "virtqueue"))) if any(x in sym for x in k)), "other kernel")
+            sums[group] = sums.get(group, 0) + float(part.rstrip("%"))
+        print(f"==== {name} by kind", {k: round(v, 1) for k, v in sorted(sums.items(), key=lambda x: -x[1])})
+        print("\n".join(l for l in said[:45])); print("CHILDREN")
+        print(out("perf report -i /tmp/p.data --children -g none --sort sym 2>/dev/null | grep -v '^#' | grep '\\[k\\]' | grep -E 'ksys_sync|iterate_supers|ext4|jbd2|sync_|writeback|wait|blk_mq|x64_sys|exc_page|security|schedule|softirq|irq' | head -60"))
 root, what = sys.argv[1], sys.argv[2]
 if what == "facts": facts()
 elif what == "starts": starts()
+elif what == "cost": cost()
 elif what == "gaps": gaps()
 elif what == "dirty": dirty()
 elif what == "writes": writes("/var/tmp", "root"); writes(root, "volume")
