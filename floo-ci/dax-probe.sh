@@ -84,6 +84,10 @@ PY
   touch /tmp/early.done; wait
   grep -E '^\+*T [0-9.]+ (run_priv|apt-get|env|sudo|curl|tar|unzip|git|bun|du|rm|sync|sh|node)' /tmp/x.log | cut -c1-170 | sed 's/^/STEP /'
   grep -vE '^\+*T ' /tmp/x.log | tail -20 | sed 's/^/ERR /'
+  exit 0;; edges*)
+  # The whole script as it is, each command of its own that took 40 ms or more: what no phase counts too.
+  s=$(date +%s%N); BENCH_PROVIDER=floo PS4='+T ${EPOCHREALTIME} ' bash -x /tmp/dax-benchmark.sh 2>/tmp/x.log | grep -E 'BENCH_PHASE'; echo "RUN bench_ms=$(( ($(date +%s%N)-s)/1000000 ))"
+  grep -aE '^\++T [0-9.]+ ' /tmp/x.log | awk '{t=$2; if(c!=""&&t-p>=0.04)printf "EDGE %6.0f ms %s\n",(t-p)*1000,c; p=t; $1="";$2=""; c=substr($0,1,150)} END{print "EDGE last",c}'
   exit 0;; early:*)
   ra=${PLAN#early:}
   for b in vda vdb vdc; do echo $ra > /sys/block/$b/queue/read_ahead_kb; done
@@ -120,6 +124,26 @@ tc() { # label
   echo "RUN typecheck $1 ms=$ms rc=$rc"; delta x y "$1"; [ $rc = 0 ] || tail -15 /tmp/tc.log; }
 small() { [ -d $T/hugepages-64kB ] && echo $1 > $T/hugepages-64kB/enabled; }
 case "${PLAN:-main}" in
+text*)
+  # The type checker's own code in huge pages (from a tmpfs), and longer turns on a CPU, each against a control
+  # run the same way: a wrapper in place of the binary, which bun has barred from huge pages for all it starts.
+  X=$(find $R/repo/node_modules/.bun -path '*native-preview-linux-x64/lib/tsgo' -type f | head -1); L=$(dirname $X)
+  for m in never always; do mkdir -p /h$m; mount -t tmpfs -o huge=$m,size=1g t /h$m; cp -r $L/. /h$m/; done
+  ls -la $X; grep -E 'ShmemHuge|FileHuge' /proc/meminfo | tr '\n' ' '; readelf -lW $X | grep LOAD
+  cat > /tmp/w.c <<'C'
+#include <sys/prctl.h>
+#include <unistd.h>
+#include <stdio.h>
+int main(int c, char **v) { int h = access("/tmp/text-on", F_OK) == 0;
+  if (h) prctl(PR_SET_THP_DISABLE, 0, 0, 0, 0);
+  execv(h ? "/halways/tsgo" : "/hnever/tsgo", v); perror("exec"); return 127; }
+C
+  gcc -O2 -static -o /tmp/w /tmp/w.c && mv $X /tmp/tsgo.real && cp /tmp/w $X && chmod +x $X
+  mount -t debugfs d /sys/kernel/debug 2>/dev/null; D=/sys/kernel/debug/sched; b=$(cat $D/base_slice_ns); echo "FACT slice=$b features=$(cat $D/features)"
+  v() { # label text slice
+    rm -f /tmp/text-on; [ $2 = 1 ] && touch /tmp/text-on; echo $3 > $D/base_slice_ns
+    (sleep 12; for p in $(pgrep -x tsgo | head -2); do echo "MAPS $1 $(awk '/FilePmdMapped|ShmemPmdMapped|^Rss/{a[$1]+=$2} END{for(k in a)printf "%s%d ",k,a[k]}' /proc/$p/smaps)"; done) & tc $1; }
+  for i in 1 2; do v ctl$i 0 $b; v text$i 1 $b; v slice$i 0 24000000; v both$i 1 24000000; done; v ctl3 0 $b ;;
 share)
   # Two groups on these vCPUs, as a host has a sandbox beside its own CI: the type check at weight 200, and
   # busy programs that give way to it, by weight 1 or by cpu.idle.

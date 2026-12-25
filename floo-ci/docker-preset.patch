@@ -1,0 +1,89 @@
+diff --git a/benchmarks/stealth/sandbox/benchmark-setup.test.ts b/benchmarks/stealth/sandbox/benchmark-setup.test.ts
+index edf36ca..b9c734e 100644
+--- a/benchmarks/stealth/sandbox/benchmark-setup.test.ts
++++ b/benchmarks/stealth/sandbox/benchmark-setup.test.ts
+@@ -8,7 +8,7 @@ import { config as pauseConfig, task } from './sandbox-pause-resume.bench.js';
+ import { task as cpuBurstTask } from './sandbox-cpu-burst.bench.js';
+ import { providers as publicProviders } from '../../sandbox/providers.js';
+ import { providers as compositeProviders } from '../composite/providers.js';
+-import { providers as stealthProviders } from './providers.js';
++import { flooDockerPreset, providers as stealthProviders } from './providers.js';
+ import { providers as reliabilityProviders } from './sandbox-reliability.providers.js';
+ import { getSandboxOptionsWithResources } from './sizes.js';
+ import { OCI_PARTICIPANTS, REFERENCE_IMAGE, ociUnsupportedReason, resolveOciParticipants } from './oci-tti.js';
+@@ -478,6 +478,10 @@ assert.deepEqual(getSandboxOptionsWithResources('floo', { image: 'node:22' }, 'x
+ });
+ assert.deepEqual(getCiSandboxOptions('floo', {}, lease), { cpu: 8, memoryMiB: 16384, timeout: lease, experimentalPersistent: false });
+ assert.deepEqual(getCiSandboxOptions('floo', { timeout: 600_000 }, 240_000, 'deadline'), { timeout: 240_000 });
++// OS and CI capabilities run containers, so floo takes its Docker preset there.
++assert.deepEqual(flooDockerPreset(stealthProviders.find((p) => p.name === 'floo')!).sandboxOptions, { preset: 'docker' });
++const nonFloo = stealthProviders.find((p) => p.name === 'e2b')!;
++assert.equal(flooDockerPreset(nonFloo), nonFloo);
+ const flooCompute = floo({ apiKey: 'fixture' });
+ assert.deepEqual(flooCompute.sandbox.pause, {
+   memory: true,
+diff --git a/benchmarks/stealth/sandbox/os-capabilities.bench.ts b/benchmarks/stealth/sandbox/os-capabilities.bench.ts
+index b62fae5..0efde3c 100644
+--- a/benchmarks/stealth/sandbox/os-capabilities.bench.ts
++++ b/benchmarks/stealth/sandbox/os-capabilities.bench.ts
+@@ -32,7 +32,7 @@ import {
+   type BenchmarkRunOutcome,
+   type BenchmarkScoringConfig,
+ } from '@benchsdk/runner';
+-import { amberCompute, luxorCompute, providers, runtimeCompute, spritesCompute } from './providers.js';
++import { amberCompute, flooDockerPreset, luxorCompute, providers, runtimeCompute, spritesCompute } from './providers.js';
+ import type { ProviderConfig, ProviderCapabilityMatrix } from './types.js';
+ import {
+   CAPABILITY_CHECKS,
+@@ -137,7 +137,7 @@ const rootCompute: Record<string, () => unknown> = {
+   runtime: () => runtimeCompute({ user: 'root' }),
+ };
+ 
+-const participants: ProviderConfig[] = providers.map((p) =>
++const participants: ProviderConfig[] = providers.map(flooDockerPreset).map((p) =>
+   rootCompute[p.name] ? { ...p, createCompute: rootCompute[p.name] } : p,
+ );
+ 
+diff --git a/benchmarks/stealth/sandbox/providers.ts b/benchmarks/stealth/sandbox/providers.ts
+index 56b6f48..659e7f1 100644
+--- a/benchmarks/stealth/sandbox/providers.ts
++++ b/benchmarks/stealth/sandbox/providers.ts
+@@ -639,6 +639,16 @@ export const providers: ProviderConfig[] = [
+   },
+ ];
+ 
++/**
++ * floo's Docker preset (node:22 with Docker installed) for the benches that
++ * probe or run containers (OS capabilities, CI capabilities). floo's default
++ * image is plain node:22, without Docker or iptables. Every other provider is
++ * unchanged.
++ */
++export function flooDockerPreset(p: ProviderConfig): ProviderConfig {
++  return p.name === 'floo' ? { ...p, sandboxOptions: { ...p.sandboxOptions, preset: 'docker' } } : p;
++}
++
+ /**
+  * LithosBox's default sandbox instead of the Docker microVM, for benches that
+  * need neither Docker nor FUSE (fs-io, rootfs, volumes). Every other provider
+diff --git a/benchmarks/stealth/sandbox/sandbox-ci-capabilities.bench.ts b/benchmarks/stealth/sandbox/sandbox-ci-capabilities.bench.ts
+index f014507..536e794 100644
+--- a/benchmarks/stealth/sandbox/sandbox-ci-capabilities.bench.ts
++++ b/benchmarks/stealth/sandbox/sandbox-ci-capabilities.bench.ts
+@@ -32,7 +32,7 @@ import type { CommandResult, CreateSandboxOptions, SandboxInterface } from 'comp
+ import { drainLateCleanups, withTimeout } from '../src/util/timeout.js';
+ import { formatError } from '../src/util/error.js';
+ import { sandboxId } from '../src/util/sandbox-id.js';
+-import { providers } from './providers.js';
++import { flooDockerPreset, providers } from './providers.js';
+ import type { ProviderConfig, ProviderCapabilityMatrix } from './types.js';
+ import { getCiSandboxOptions } from './resource-options.js';
+ import {
+@@ -82,7 +82,7 @@ export const config = defineBenchmarkConfig({
+   benchmarkName: process.env.BENCHMARK_NAME ?? 'Sandbox CI Capabilities',
+   iterations: 1,
+   concurrency: 1,
+-  participants: providers,
++  participants: providers.map(flooDockerPreset),
+   // Composite = share of the battery's checks that passed. A provider whose
+   // sandbox never comes up fails its task (successRate 0) and scores 0.
+   scoring: {

@@ -1,0 +1,93 @@
+# ComputeSDK's own benches and floo settings, unchanged: checks out computesdk/benchmarks at the
+# commit in UPSTREAM and runs the benches in floo-ci/upstream-set.json, one at a time.
+# Nothing is sent to ComputeSDK (--no-ingest). A push that changes the list starts a run.
+name: floo upstream
+
+on:
+  push:
+    branches: [claude/project-thread-fhsply]
+    paths: [floo-ci/upstream-set.json]
+  workflow_dispatch: {}
+
+concurrency:
+  group: floo-bench
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM: f011b92
+  FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
+  FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
+  FLOO_API_URL: https://api.getfloo.com
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      set: ${{ steps.read.outputs.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "set=$(jq -c . floo-ci/upstream-set.json)" >> "$GITHUB_OUTPUT"
+  bench:
+    needs: list
+    name: ${{ matrix.name }}
+    runs-on: namespace-profile-default
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.set) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ours
+      - name: Get ComputeSDK's benches
+        run: |
+          git clone -q https://github.com/computesdk/benchmarks upstream
+          git -C upstream checkout -q "$UPSTREAM"
+          cp -r ours/floo-ci upstream/floo-ci
+          if [ -n "${{ matrix.patch }}" ]; then git -C upstream apply "floo-ci/${{ matrix.patch }}"; fi
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: upstream/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install
+        working-directory: upstream
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+          mkdir -p floo-ci/node_modules && ln -s "$(realpath node_modules/@computesdk/floo/../../floo-sandbox 2>/dev/null || ls -d "$PWD"/node_modules/.pnpm/floo-sandbox@*/node_modules/floo-sandbox | head -1)" floo-ci/node_modules/floo-sandbox # for the sweep
+          echo "@computesdk/floo $(node -p "require('./node_modules/@computesdk/floo/package.json').version")"
+      - name: Record sandboxes before the run
+        working-directory: upstream
+        run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - name: Run ${{ matrix.name }}
+        working-directory: upstream
+        run: |
+          mkdir -p out
+          log="out/${{ matrix.name }}.log"
+          for kv in ${{ matrix.env }}; do export "$kv"; done
+          set +e
+          case "${{ matrix.file }}" in *.mjs) node "${{ matrix.file }}" 2>&1 | tee "$log"; exit "${PIPESTATUS[0]}";; esac
+          npx tsx packages/benchsdk-runner/dist/bin.js run "${{ matrix.file }}" --provider floo --no-ingest ${{ matrix.args }} 2>&1 | tee "$log"
+          echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
+          npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" | tee "out/${{ matrix.name }}.jsonl" -a "$GITHUB_STEP_SUMMARY"
+          grep -rhoE '"(pauseError|errorMessage|error)": ?"[^"]{1,400}"' results 2>/dev/null | sort | uniq -c || true
+      - name: Sweep this job's leftover sandboxes
+        if: always()
+        working-directory: upstream
+        run: mkdir -p out && node floo-ci/sandboxes.mjs sweep /tmp/before.txt out | tee "out/sweep-${{ matrix.name }}.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: floo-upstream-${{ matrix.name }}
+          path: |
+            upstream/out
+            upstream/results
+          if-no-files-found: warn
