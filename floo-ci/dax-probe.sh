@@ -39,7 +39,7 @@ for k, c in n.most_common(14): print("BUSY %4d looks, %.2f to %.2f s: %s" % (c, 
   if [ "$PLAN" = prep1 ]; then step look apt-get update -qq; step look apt-get install -y -qq $P; else step plain apt-get update -qq; step plain apt-get install -y -qq $P; fi
   tail -5 /tmp/out.txt | sed 's/^/OUT /'; du -sm /var/lib/apt/lists /var/cache/apt | sed 's/^/SIZE /'
   step plain apt-get update -qq; step plain apt-get install -y -qq $P; step plain apt-get update -qq; step plain apt-get install -y -qq $P
-  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; where*)
+  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; where*|stacks*)
   # A whole build with 2 MiB pages while perf looks at every CPU 249 times a second: what the kernel does in each step.
   gcc -v >/dev/null 2>&1; cat > /tmp/keep.c <<'C'
 #define _GNU_SOURCE
@@ -54,12 +54,39 @@ C
   apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-perf >/dev/null 2>&1; rm -rf /var/lib/apt/lists/*; PERF=$(ls /usr/bin/perf* | head -1); $PERF --version
   mount -o remount,huge=within_size /tmp; echo always > $T/enabled; echo 0 > /proc/sys/kernel/kptr_restrict; echo -1 > /proc/sys/kernel/perf_event_paranoid
   mono() { python3 -c 'import time; print("%.3f" % time.clock_gettime(time.CLOCK_MONOTONIC))'; }
-  $PERF record -q -k CLOCK_MONOTONIC -e cpu-clock -F 249 -a -o /root/perf.data sleep 600 > /dev/null 2>&1 & sleep 1.5
+  case $PLAN in stacks*) EV='-e cpu-clock:k -g';; *) EV='-e cpu-clock';; esac
+  $PERF record -q -k CLOCK_MONOTONIC $EV -F 249 -a -o /root/perf.data sleep 600 > /dev/null 2>&1 & sleep 1.5
   b=$(mono); echo "$b begin" > /root/marks
   LD_PRELOAD=/usr/lib/keep.so BENCH_PROVIDER=floo stdbuf -oL bash /tmp/dax-benchmark.sh 2>/tmp/err.log | while IFS= read -r l; do case "$l" in BENCH_PHASE*|BENCH_DISK*) echo "$(mono) $(echo "$l" | tr '\t' ' ')" >> /root/marks; echo "VM $(echo "$l" | cut -f2) $(awk '/^(thp_fault_alloc|thp_fault_fallback|thp_split_page|thp_swpout|thp_collapse_alloc|compact_stall|zswpout|zswpin|pgfault|pgsteal_direct|pgsteal_kswapd) /{printf "%s=%s ",$1,$2}' /proc/vmstat) $(awk '/^(AnonPages|MemFree|Shmem|AnonHugePages):/{printf "%s=%d ",$1,$2/1024}' /proc/meminfo)" >> /root/vm;; esac; done
   echo "$(mono) BENCH_PHASE cleanup 0" >> /root/marks; pkill -INT perf; sleep 3; sed 's/^/MARK /' /root/marks; cat /root/vm
   awk 'NR>1{print p, $1, $2"_"$3} {p=$1}' /root/marks | while read -r from to name; do echo "STEP $name $(awk -v a=$from -v b=$to 'BEGIN{printf "%.2f", b-a}') s"
     awk -v a=$from -v b=$to 'BEGIN{exit !(b-a>0.25)}' || continue
+    case $PLAN in stacks*) # who called into a wait for a lock, a cleared page or a message to other CPUs
+      $PERF script -i /root/perf.data --time $from,$to -F comm,ip,sym 2>/dev/null | python3 -c '
+import collections, sys
+skip = ("asm_", "sysvec", "entry_SYSCALL", "do_syscall", "x64_sys_call", "__hrtimer", "hrtimer", "perf_", "irq_", "__sysvec", "ret_from")
+K = {"lock": ("spin_lock_slow", "kvm_wait", "rwsem_spin", "osq_lock"), "clear": ("clear_page", "copy_page", "copy_mc", "clear_huge"), "ipi": ("smp_call_function",)}
+n = {k: collections.Counter() for k in K}; w = {k: collections.Counter() for k in K}; total = 0; leaf = collections.Counter()
+def one(comm, st):
+    global total
+    st = [x for x in st if not x.startswith(skip)]
+    if not st or "default_idle" in " ".join(st) or "haltpoll" in " ".join(st) : return
+    total += 1; leaf[st[0]] += 1
+    for k, pats in K.items():
+        if any(p in x for x in st[:4] for p in pats): n[k][" < ".join(st[:9])] += 1; w[k][comm] += 1
+comm, st = "", []
+for l in sys.stdin:
+    l = l.rstrip()
+    if not l: one(comm, st); st = []
+    elif l[0] not in " \t" : comm = l.strip()
+    elif len(l.split()) > 1: st.append(l.split()[1].split("+")[0])
+    else: comm = l.strip()
+one(comm, st)
+s = lambda x: "%.2f" % (x / 249)
+print("  KERNEL", s(total), "CPU s; leaves", ", ".join("%s %s" % (k, s(v)) for k, v in leaf.most_common(16)))
+for k in K:
+    print("  %s %s by %s" % (k, s(sum(n[k].values())), ", ".join("%s %s" % (a, s(v)) for a, v in w[k].most_common(5))))
+    for t, v in n[k].most_common(10): print("    %s %s" % (s(v), t))'; continue;; esac
     $PERF script -i /root/perf.data --time $from,$to -F comm,ip,sym 2>/dev/null | python3 -c '
 import collections, re, sys
 G = [("selinux", "selinux|^avc_|^security_"), ("spinlock wait", "pv_queued_spin_lock_slow|pv_wait|kvm_wait"), ("spinlock", "spin_|queued_spin"), ("memcg", "memcg|mem_cgroup|charge|obj_cgroup"),
