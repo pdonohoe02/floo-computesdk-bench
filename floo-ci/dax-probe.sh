@@ -39,7 +39,12 @@ for k, c in n.most_common(14): print("BUSY %4d looks, %.2f to %.2f s: %s" % (c, 
   if [ "$PLAN" = prep1 ]; then step look apt-get update -qq; step look apt-get install -y -qq $P; else step plain apt-get update -qq; step plain apt-get install -y -qq $P; fi
   tail -5 /tmp/out.txt | sed 's/^/OUT /'; du -sm /var/lib/apt/lists /var/cache/apt | sed 's/^/SIZE /'
   step plain apt-get update -qq; step plain apt-get install -y -qq $P; step plain apt-get update -qq; step plain apt-get install -y -qq $P
-  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; musl*)
+  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; live*)
+  # What a customer's new sandbox of this size has by itself, and one whole build in it with nothing set by hand.
+  echo "LIVE $(uname -v) | $(cat $T/enabled) | $(grep ' /tmp ' /proc/mounts) | $(grep -oE 'selinux=[0-9]|nopvspin' /proc/cmdline | tr '\n' ' ') | $(tail -n +2 /proc/swaps | tr -s ' \t' ' ')"
+  v() { awk '/^(thp_fault_alloc|thp_fault_fallback|oom_kill|zswpout|zswpin) /{printf "%s=%s ",$1,$2}' /proc/vmstat; }
+  s=$(date +%s%N); BENCH_PROVIDER=floo bash /tmp/dax-benchmark.sh > /tmp/w.log 2>&1; rc=$?
+  echo "LIVE rc=$rc whole=$(( ($(date +%s%N)-s)/1000000 )) $(grep -a BENCH_PHASE /tmp/w.log | cut -f2,3 | tr '\t\n' '= ') $(v)"; exit $rc;; musl*)
   # musl's own lock (its malloc takes it), by N threads of short work: as it is, and with the wait looked at again
   # just before it queues, as a kernel that reads the futex before it takes its bucket's lock would.
   cat > /tmp/ml.c <<'C'
