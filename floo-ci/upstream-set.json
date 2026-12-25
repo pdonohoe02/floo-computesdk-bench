@@ -1,3 +1,5 @@
 [
-  {"name": "pause-resume", "file": "benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts", "args": "--iterations 3", "env": "BENCH_PAUSE_WAIT_MS=0"}
+  {"name": "idle-cpu", "file": "floo-ci/idle-cpu.mjs", "args": "", "env": ""},
+  {"name": "cpu-burst", "file": "benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts", "args": "--iterations 5", "env": ""},
+  {"name": "cpu", "file": "benchmarks/stealth/sandbox/cpu.bench.ts", "args": "--iterations 3", "env": "", "patch": "market-sizes.patch"}
 ]
