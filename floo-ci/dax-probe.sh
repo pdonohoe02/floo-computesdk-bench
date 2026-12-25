@@ -94,7 +94,28 @@ PY
   mount -o remount,huge=${PLAN#tmpfs:} /tmp; grep ' /tmp ' /proc/mounts; m() { awk '/^(MemAvailable|Shmem|ShmemHugePages):/{printf "%s%d ",$1,$2/1024}' /proc/meminfo; }
   BENCH_KEEP_ROOT=true BENCH_PROVIDER=floo stdbuf -oL bash /tmp/dax-benchmark.sh 2>/dev/null | while IFS= read -r l; do case "$l" in BENCH_PHASE*) echo "HUGE ${PLAN#tmpfs:} $l $(m)";; esac; done
   s=$(date +%s%N); du -skx /tmp/opencode-provider-benchmark; echo "HUGE ${PLAN#tmpfs:} du $(( ($(date +%s%N)-s)/1000000 ))"; s=$(date +%s%N); rm -rf /tmp/opencode-provider-benchmark; echo "HUGE ${PLAN#tmpfs:} rm $(( ($(date +%s%N)-s)/1000000 ))"
-  exit 0;; whole)
+  exit 0;; ahead)
+  # The whole build with 2 MiB pages, whose memory fills in its type check: as it is, with the kernel making
+  # room earlier, with it taking unused files in /tmp before programs' own, with both, and with the build on the disk.
+  cat > /tmp/keep.c <<'C'
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdarg.h>
+#include <sys/prctl.h>
+int prctl(int o, ...) { va_list v; va_start(v, o); unsigned long a = va_arg(v, unsigned long), b = va_arg(v, unsigned long), c = va_arg(v, unsigned long), d = va_arg(v, unsigned long); va_end(v);
+  if (o == PR_SET_THP_DISABLE) return 0;
+  return ((int (*)(int, ...))dlsym(RTLD_NEXT, "prctl"))(o, a, b, c, d); }
+C
+  gcc -O2 -shared -fPIC -o /usr/lib/keep.so /tmp/keep.c -ldl || exit 1
+  mount -o remount,huge=within_size /tmp; echo always > $T/enabled; P=/usr/lib/keep.so; v() { awk -v k=$1 '$1==k{print $2}' /proc/vmstat; }
+  w() { # label watermark swappiness root
+    sysctl -qw vm.watermark_scale_factor=$2 vm.swappiness=$3; mkdir -p $4; sync; echo 3 > /proc/sys/vm/drop_caches
+    si=$(v pswpin); so=$(v pswpout); st=$(awk '/^allocstall/{n+=$2} END{print n}' /proc/vmstat); mf=$(v pgmajfault)
+    rm -f /tmp/most; (A=0; M=99999999; S=0; while sleep 0.3; do read a m w < <(awk '/^AnonPages/{a=$2} /^MemAvail/{m=$2} /^SwapTotal/{t=$2} /^SwapFree/{f=$2} END{print int(a/1024), int(m/1024), int((t-f)/1024)}' /proc/meminfo); [ $a -gt $A ] && A=$a; [ $m -lt $M ] && M=$m; [ $w -gt $S ] && S=$w; echo "anon=$A avail=$M swap=$S" > /tmp/most; done) & K=$!
+    f=$(awk '/^thp_fault_alloc/{print $2}' /proc/vmstat); o=$(awk '/^oom_kill /{print $2}' /proc/vmstat); s=$(date +%s%N)
+    LD_PRELOAD=$P BENCH_ROOT=$4/opencode-provider-benchmark BENCH_PROVIDER=floo bash /tmp/dax-benchmark.sh > /tmp/w.log 2>&1; rc=$?; ms=$(( ($(date +%s%N)-s)/1000000 )); kill $K
+    echo "AHEAD $1 rc=$rc swapin=$(( $(v pswpin)-si )) swapout=$(( $(v pswpout)-so )) stalls=$(( $(awk '/^allocstall/{n+=$2} END{print n}' /proc/vmstat)-st )) major=$(( $(v pgmajfault)-mf )) ms=$ms $(cat /tmp/most) huge=$(( $(awk '/^thp_fault_alloc/{print $2}' /proc/vmstat)-f )) oom=$(( $(awk '/^oom_kill /{print $2}' /proc/vmstat)-o )) $(grep -a BENCH_PHASE /tmp/w.log | cut -f2,3 | tr '\t\n' '= ')"; [ $rc = 0 ] || tail -25 /tmp/w.log; }
+  sysctl vm.watermark_scale_factor vm.swappiness vm.min_free_kbytes vm.page-cluster; grep . /sys/module/zswap/parameters/*; w base1 10 60 /tmp; w early1 300 60 /tmp; w files1 10 150 /tmp; w both1 300 150 /tmp; w disk 10 60 /root/b; w both2 300 150 /tmp; w files2 10 150 /tmp; w early2 300 60 /tmp; w base2 10 60 /tmp;   exit 0;; whole)
   # The whole build as it is, and with 2 MiB pages for all of its memory and files: Bun's opt-out for
   # what it starts is made to do nothing. Does each end well, and how near full does memory get?
   cat > /tmp/keep.c <<'C'
