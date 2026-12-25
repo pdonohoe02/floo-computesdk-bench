@@ -149,8 +149,8 @@ C
     echo "SWAP $1 each=$5 $r zswpout=$(( $(v zswpout)-zo )) zswpin=$(( $(v zswpin)-zi )) split=$(( $(v thp_split_page)-sp )) compact=$(( $(v compact_stall)-cs )) oom=$(v oom_kill)"; }
   L=/sys/kernel/mm/lru_gen/enabled; cat $L
   w fits 3 15000 60 1300
-  for r in 1 2 3 4 5; do for m in 1700 1800; do for o in $( [ $((r%2)) = 1 ] && echo gen3 gen0 old3 old0 || echo old0 old3 gen0 gen3 ); do
-    case $o in gen*) echo y > $L;; old*) echo n > $L;; esac; w $o ${o#???} 15000 60 $m; done; done; done
+  for n in 1 2 3 4; do for o in $( [ $((n%2)) = 1 ] && echo gen3 gen0 old3 full0 || echo full0 old3 gen0 gen3 ); do
+    case $o in old*) echo n > $L;; *) echo y > $L;; esac; w=60; [ $o = full0 ] && w=200; w $o ${o#${o%?}} 15000 $w 1850; done; done
   echo y > $L
   exit 0;; ahead)
   # The whole build with 2 MiB pages, whose memory fills in its type check: as it is, with the kernel making
