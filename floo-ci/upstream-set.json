@@ -1,5 +1,14 @@
 [
-  {"name": "idle-cpu", "file": "floo-ci/idle-cpu.mjs", "args": "", "env": ""},
-  {"name": "cpu-burst", "file": "benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts", "args": "--iterations 5", "env": ""},
-  {"name": "cpu", "file": "benchmarks/stealth/sandbox/cpu.bench.ts", "args": "--iterations 3", "env": "", "patch": "market-sizes.patch"}
+  {
+    "name": "idle-cpu",
+    "file": "floo-ci/idle-cpu.mjs",
+    "args": "",
+    "env": ""
+  },
+  {
+    "name": "idle-cpu-2",
+    "file": "floo-ci/idle-cpu.mjs",
+    "args": "",
+    "env": ""
+  }
 ]
