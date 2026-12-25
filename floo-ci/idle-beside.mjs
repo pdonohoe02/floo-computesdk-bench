@@ -39,20 +39,23 @@ async function series(sb, kind, n) {
   const out = await ran(sb, `for i in $(seq ${n}); do s=$(date +%s%N); ${kinds[kind]}; e=$(date +%s%N); echo $(( (e-s)/1000000 )); done`);
   return out.split('\n').map((ms) => Math.round(768000 / Number(ms)));
 }
+// The same work beside four busy sandboxes, as the machine is and with its idle CPUs set to halt at once.
+const POLL = '/sys/module/haltpoll/parameters/guest_halt_poll_ns';
 try {
   const [a, ...others] = await Promise.all([1, 2, 3, 4, 5].map(made));
-  await ran(a.sb, 'head -c 200M /dev/zero > /dev/shm/f || head -c 200M /dev/zero > /tmp/f; ls /dev/shm/f || ln -s /tmp/f /dev/shm/f; df -m /dev/shm | tail -1');
-  await sleep(4000);
-  for (const kind of ['pipe', 'pinned', 'file']) {
-    const n = kind === 'file' ? 40 : 14;
-    const alone = await series(a.sb, kind, n);
+  console.log('poll', await ran(a.sb, `cat ${POLL} /sys/devices/system/cpu/cpuidle/current_* 2>&1 | tr "\\n" " "`));
+  await sleep(3000);
+  const use = `awk '/^cpu /{print $2+$3+$4+$7+$8, $9}' /proc/stat | tr "\\n" " "`;
+  for (const how of ['as it is', 'halts at once', 'as it is']) {
+    const set = await ran(a.sb, `echo ${how === 'as it is' ? 200000 : 0} > ${POLL} && cat ${POLL}`).catch((e) => String(e).slice(0, 120));
+    const alone = await series(a.sb, 'pipe', 6);
     await sleep(4000);
-    const busy = Promise.all(others.map((o) => rate(o.sb, 4, 5120)));
+    const busy = Promise.all(others.map((o) => rate(o.sb, 4, 3072)));
     await sleep(500);
-    const beside = await series(a.sb, kind, n);
-    console.log(kind, 'alone', JSON.stringify(alone));
-    console.log(kind, 'beside', JSON.stringify(beside));
-    console.log('each busy sandbox', JSON.stringify(await busy));
+    const before = await ran(a.sb, use);
+    const beside = await series(a.sb, 'pipe', 9);
+    console.log(how, set, 'alone', JSON.stringify(alone), 'beside', JSON.stringify(beside), 'ticks used, stolen', before, await ran(a.sb, use));
+    await busy;
     await sleep(4000);
   }
 } finally {
