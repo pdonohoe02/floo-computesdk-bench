@@ -170,6 +170,26 @@ C
     echo $3 > $T/hugepages-64kB/enabled; echo $4 > $T/hugepages-2048kB/enabled
     (m=99999999; while sleep 0.3; do a=$(awk '/MemAvail/{print $2}' /proc/meminfo); [ $a -lt $m ] && m=$a && echo $((m/1024)) > /tmp/peak; done) & K=$!; tc $1; kill $K; echo "VAR $1 low_avail_mib=$(cat /tmp/peak)"; }
   for i in 1 2; do v ctl$i 0 never never 0; v text$i 1 never never 0; v h64$i 1 always never 0; v h2m$i 1 never always 0; v gogc$i 1 never never 1; done; v ctl3 0 never never 0 ;;
+again)
+  # The gains of `heap` again, in an order that a host growing slower does not favour: neither, the
+  # code alone, the heap alone (2 MiB pages), and both. With the most each held, in MiB.
+  X=$(find $R/repo/node_modules/.bun -path '*native-preview-linux-x64/lib/tsgo' -type f | head -1); L=$(dirname $X)
+  mkdir -p /halways; mount -t tmpfs -o huge=always,size=1g t /halways; cp -r $L/. /halways/
+  cat > /tmp/w.c <<'C'
+#include <sys/prctl.h>
+#include <unistd.h>
+#include <stdio.h>
+int main(int c, char **v) { int code = access("/tmp/code-on", F_OK) == 0;
+  if (code || access("/tmp/heap-on", F_OK) == 0) prctl(PR_SET_THP_DISABLE, 0, 0, 0, 0);
+  execv(code ? "/halways/tsgo" : REAL, v); perror("exec"); return 127; }
+C
+  mv $X $L/tsgo.real; gcc -O2 -static -DREAL="\"$L/tsgo.real\"" -o $X /tmp/w.c && chmod +x $X
+  most() { awk '/^AnonPages/{a=$2} /^MemAvail/{m=$2} /^SwapTotal/{t=$2} /^SwapFree/{f=$2} END{print int(a/1024), int(m/1024), int((t-f)/1024)}' /proc/meminfo; }
+  v() { # label code heap
+    rm -f /tmp/code-on /tmp/heap-on; [ $2 = 1 ] && touch /tmp/code-on; [ $3 = 1 ] && touch /tmp/heap-on
+    echo never > $T/hugepages-64kB/enabled; [ $3 = 1 ] && echo always > $T/hugepages-2048kB/enabled || echo never > $T/hugepages-2048kB/enabled
+    (A=0; M=99999999; S=0; while sleep 0.3; do read a m w < <(most); [ $a -gt $A ] && A=$a; [ $m -lt $M ] && M=$m; [ $w -gt $S ] && S=$w; echo "anon=$A avail=$M swap=$S" > /tmp/peak; done) & K=$!; tc $1; kill $K; echo "VAR $1 $(cat /tmp/peak)"; }
+  for i in 1 2; do v ctl$i 0 0; v code$i 1 0; v heap$i 0 1; v both$i 1 1; v both${i}b 1 1; v heap${i}b 0 1; v code${i}b 1 0; v ctl${i}b 0 0; done ;;
 share)
   # Two groups on these vCPUs, as a host has a sandbox beside its own CI: the type check at weight 200, and
   # busy programs that give way to it, by weight 1 or by cpu.idle.
