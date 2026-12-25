@@ -169,11 +169,26 @@ def big(root, how):
         return
     subprocess.run(["sh", "-c", f"perf record -e cpu-clock -F 10000 -a -g -o /tmp/p.data -- sh -c 'head -c {256 * MIB} /dev/zero > {root}/bigp && sync'"], capture_output=True)
     print(out("perf report -i /tmp/p.data --no-children -g none --sort sym 2>/dev/null | grep -v '^#' | grep . | head -45; echo CHILDREN; perf report -i /tmp/p.data --children -g none --sort sym 2>/dev/null | grep -v '^#' | grep . | head -70; perf report -i /tmp/p.data --header-only | grep -i duration"))
+def alt():
+    """Settings turned on and off by turns, so a machine that drifts moves them all alike."""
+    print(out("mkdir -p /sys/kernel/debug; mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug; cat /sys/kernel/debug/fault_around_bytes"))
+    F, H = "/sys/kernel/debug/fault_around_bytes", "/sys/module/haltpoll/parameters/guest_halt_poll_ns"
+    def put(p, v): open(p, "w").write(str(v))
+    sets = {"as it is": (65536, 200000), "around 256K": (262144, 200000), "around 1M": (1048576, 200000), "around 4M": (4194304, 200000), "poll 0": (65536, 0), "around 1M, poll 0": (1048576, 0)}
+    loops = {"true": "for i in $(seq 300); do /bin/true; done", "head": "for i in $(seq 300); do head -c 65536 /dev/zero >/dev/null; done", "python": "for i in $(seq 8); do python3 -c 1; done", "bench": None}
+    got = {(a, b): [] for a in sets for b in loops}; n = 0
+    for r in range(12):
+        for name in (list(sets) if r % 2 else list(sets)[::-1]):
+            put(F, sets[name][0]); put(H, sets[name][1])
+            for l, body in loops.items():
+                n += 1; got[name, l].append(sh(body or LOOP.format(d=f"/var/tmp/alt{n}", s="sync")))
+    for name in sets: print(f"alt {name:20}", "  ".join(f"{l} {st.median(got[name, l]):.1f} ({min(got[name, l]):.1f})" for l in loops), "ms, median (least) of 12")
 root, what = sys.argv[1], sys.argv[2]
 if what == "facts": facts()
 elif what == "starts": starts()
 elif what == "cost": cost()
 elif what == "gaps": gaps()
+elif what == "alt": alt()
 elif what.startswith("big"): big(root, what[3:])
 elif what == "dirty": dirty()
 elif what == "writes": writes("/var/tmp", "root"); writes(root, "volume")
