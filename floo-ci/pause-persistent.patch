@@ -1,0 +1,17 @@
+diff --git a/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts b/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
+index c3186dd..5920cdb 100644
+--- a/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
++++ b/benchmarks/stealth/sandbox/sandbox-pause-resume.bench.ts
+@@ -68,10 +68,11 @@ import {
+  * - tensorlake only suspends NAMED sandboxes.
+  * - miosa's default SOMA runtime has no pause; firecracker does.
+  * - modal needs a persistent Sandbox to pause and resume.
++ * - floo pauses only persistent sandboxes, and the snapshot create options turn that off.
+  */
+ function pauseParticipant(p: ProviderConfig): ProviderConfig {
+   const opts: Record<string, any> = { ...p.sandboxOptions };
+-  if (p.name === 'vercel') opts.persistent = true;
++  if (p.name === 'vercel' || p.name === 'floo') opts.persistent = true;
+   if (p.name === 'upstash' || p.name === 'microsandbox') opts.ephemeral = false;
+   if (p.name === 'tensorlake') opts.name ??= `bench-pause-${newRunId()}`;
+   if (p.name === 'miosa') opts.runtime = 'firecracker';
