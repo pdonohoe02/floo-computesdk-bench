@@ -1,6 +1,6 @@
 [
   {
-    "name": "idle-beside",
+    "name": "idle-halt",
     "file": "floo-ci/idle-beside.mjs",
     "args": "",
     "env": ""
