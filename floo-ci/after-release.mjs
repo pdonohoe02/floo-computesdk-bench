@@ -10,7 +10,7 @@ async function ran(sb, cmd) {
   if (code !== 0) throw new Error(`exit ${code}: ${(await p.stderr.readText()).slice(-200)}`);
   return out.trim();
 }
-for (let i = 0; i < 6; i++) {
+for (let i = 0; i < 14; i++) {
   const t = performance.now();
   const sb = await client.sandboxes.create(app, image, { timeoutMs: 300_000 });
   const up = performance.now();
@@ -18,8 +18,9 @@ for (let i = 0; i < 6; i++) {
     const kernel = await ran(sb, 'uname -rv');
     const first = performance.now();
     await ran(sb, 'head -c 30000000 /dev/urandom > /root/f; sha256sum /root/f > /root/s; sync; sha256sum -c /root/s; getent hosts github.com >/dev/null');
-    console.log(JSON.stringify({ create: Math.round(up - t), first: Math.round(first - up), kernel, all: Math.round(performance.now() - t) }));
+    console.log(new Date().toISOString().slice(11, 23), sb.sandboxId, JSON.stringify({ create: Math.round(up - t), first: Math.round(first - up), kernel, all: Math.round(performance.now() - t) }));
   } finally {
     await sb.terminate();
+    await new Promise((done) => setTimeout(done, 2500));
   }
 }
