@@ -16,7 +16,30 @@ for _ in range(150):
     at.append(20 * 1.048576 / (time.perf_counter() - t))
 print("slices", *[int(sorted(at)[int(q * 149)]) for q in (0, .1, .25, .5, .75, .9, 1)])')"; }
 speed
-case "${PLAN:-main}" in cpu0) exit 0;; smt*)
+case "${PLAN:-main}" in cpu0) exit 0;; prep*)
+  # What the first step waits for: apt's package lists fetched, read and used, with none kept, and again with them kept.
+  export DEBIAN_FRONTEND=noninteractive TIMEFORMAT='%R s, user %U, sys %S'
+  P="bash build-essential ca-certificates curl git python3 python3-setuptools unzip"
+  cat /etc/os-release | head -1; ls /var/lib/apt/lists | wc -l; cat /etc/apt/apt.conf.d/* | grep -v '^#' | grep . | sed 's/^/CONF /'; dpkg -l python3-setuptools unzip 2>&1 | tail -2 | sed 's/^/HAS /'
+  seen() { python3 -c '
+import os, sys, time, collections
+n = collections.Counter(); first = {}; last = {}; t0 = time.time(); me = os.getpid()
+while not os.path.exists("/tmp/seen.stop"):
+    t = time.time() - t0
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        if int(p) < 300 and int(p) != 1 or int(p) == me: continue
+        try: f = open("/proc/%s/stat" % p).read()
+        except OSError: continue
+        if f[f.rindex(")") + 2] in "RD": k = open("/proc/%s/cmdline" % p).read().replace("\0", " ")[:60]; n[k] += 1; first.setdefault(k, t); last[k] = t
+    time.sleep(0.01)
+for k, c in n.most_common(14): print("BUSY %4d looks, %.2f to %.2f s: %s" % (c, first[k], last[k], k))'; }
+  step() { rm -f /tmp/seen.stop; [ "$1" = look ] && { seen & sleep 0.2; }; w=$1; shift; echo "PREP $w: $* : $( { time "$@" > /tmp/out.txt 2>&1; } 2>&1 )"; touch /tmp/seen.stop; wait; }
+  for i in 1 2 3; do for u in http://deb.debian.org/debian/dists/bookworm/InRelease http://deb.debian.org/debian/dists/bookworm/main/binary-amd64/Packages.xz; do curl -s -o /tmp/f -w "NET %{http_code} %{size_download} bytes connect %{time_connect} first %{time_starttransfer} total %{time_total}\n" $u; done; done
+  echo "XZ $( { time xz -dc /tmp/f > /tmp/g; } 2>&1 ) $(stat -c %s /tmp/g) bytes"; echo "SHA $( { time sha256sum /tmp/g; } 2>&1 | tail -1 )"
+  if [ "$PLAN" = prep1 ]; then step look apt-get update -qq; step look apt-get install -y -qq $P; else step plain apt-get update -qq; step plain apt-get install -y -qq $P; fi
+  tail -5 /tmp/out.txt | sed 's/^/OUT /'; du -sm /var/lib/apt/lists /var/cache/apt | sed 's/^/SIZE /'
+  step plain apt-get update -qq; step plain apt-get install -y -qq $P; step plain apt-get update -qq; step plain apt-get install -y -qq $P
+  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; smt*)
   # Do this sandbox's own vCPUs get a physical core each? One sha256 pinned to each of n vCPUs, 4 s at a time.
   for round in 1 2 3; do for n in 1 8 4 8; do for k in 1 2; do
     b=$(awk '/^cpu /{print $9}' /proc/stat); rm -f /tmp/v.*
