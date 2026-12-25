@@ -84,9 +84,38 @@ def starts():
     print(out("apt-get update -qq && apt-get install -y -qq linux-perf 2>&1 | tail -1; echo 0 > /proc/sys/kernel/kptr_restrict; echo -1 > /proc/sys/kernel/perf_event_paranoid; ls /usr/bin/perf*"))
     for name, body in (("head null", "head -c 65536 /dev/zero >/dev/null"), ("head file+sync", "head -c 65536 /dev/zero >/var/tmp/x$i && sync")):
         print(f"==== profile {name}\n" + out(f"perf record -e cpu-clock -F 5000 -a -g -o /tmp/p.data -- sh -c 'for i in $(seq 3000); do {body}; done' 2>&1 | tail -1; perf report -i /tmp/p.data --no-children -g none --sort sym 2>/dev/null | grep -v '^#' | grep . | head -90; echo; echo CHILDREN; perf report -i /tmp/p.data --children -g none --sort sym 2>/dev/null | grep -v '^#' | grep . | head -70"))
+def gaps(d="/var/tmp/g"):
+    os.makedirs(d, exist_ok=True); data = bytes(65536); n = [0]
+    H = "/sys/module/haltpoll/parameters/"
+    print("guest haltpoll", {f: open(H + f).read().strip() for f in os.listdir(H)} if os.path.isdir(H) else None)
+    def one(gap):
+        n[0] += 1; fd = os.open(f"{d}/{n[0]}", os.O_WRONLY | os.O_CREAT); os.write(fd, data); os.close(fd)
+        e = time.perf_counter() + gap * 1e-6
+        while time.perf_counter() < e: pass
+        s = time.perf_counter(); os.sync(); return (time.perf_counter() - s) * 1e6
+    def row(tag):
+        print(tag, "sync after a gap of us:", " ".join(f"{g}:{st.median(one(g) for _ in range(100)):.0f}" for g in (0, 50, 100, 150, 200, 300, 500, 1000, 2000)))
+    for r in range(3): row(f"guest poll as it is, {r}")
+    for r in range(3): print("bench loop ms", sh(LOOP.format(d=f"{d}/l{r}", s="sync")))
+    try:
+        for us in (1000, 0, 200):
+            open(H + "guest_halt_poll_ns", "w").write(str(us * 1000)); row(f"guest poll at most {us}"); print("bench loop ms", [sh(LOOP.format(d=f"{d}/m{us}-{r}", s="sync")) for r in range(3)])
+    except OSError as e: print("no haltpoll knob", e)
+    print(out("cat /proc/interrupts | head -40; uptime"))
+def dirty(d="/var/tmp/d"):
+    os.makedirs(d, exist_ok=True)
+    V = "/proc/sys/vm/"
+    for r in range(3):
+        for ratio, back in ((20, 10), (60, 10), (60, 50), (20, 5), (20, 10)):
+            open(V + "dirty_ratio", "w").write(str(ratio)); open(V + "dirty_background_ratio", "w").write(str(back))
+            p = f"{d}/x"; a = sh(f"head -c {256 * MIB} /dev/zero > {p}"); b = ms(os.sync); os.unlink(p); os.sync()
+            c = ms(write, p, 256 * MIB, MIB, False); e = ms(os.sync); os.unlink(p); os.sync()
+            print(f"dirty {ratio}/{back}: head {a} + sync {b} = {a + b:.0f} ms; 1 MiB blocks {c} + {e} = {c + e:.0f} ms")
 root, what = sys.argv[1], sys.argv[2]
 if what == "facts": facts()
 elif what == "starts": starts()
+elif what == "gaps": gaps()
+elif what == "dirty": dirty()
 elif what == "writes": writes("/var/tmp", "root"); writes(root, "volume")
 elif what == "fill": fill(root)
 else: verify(root, what)
