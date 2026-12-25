@@ -86,8 +86,14 @@ PY
   grep -vE '^\+*T ' /tmp/x.log | tail -20 | sed 's/^/ERR /'
   exit 0;; edges*)
   # The whole script as it is, each command of its own that took 40 ms or more: what no phase counts too.
-  s=$(date +%s%N); BENCH_PROVIDER=floo PS4='+T ${EPOCHREALTIME} ' bash -x /tmp/dax-benchmark.sh 2>/tmp/x.log | grep -E 'BENCH_PHASE'; echo "RUN bench_ms=$(( ($(date +%s%N)-s)/1000000 ))"
-  grep -aE '^\++T [0-9.]+ ' /tmp/x.log | awk '{t=$2; if(c!=""&&t-p>=0.04)printf "EDGE %6.0f ms %s\n",(t-p)*1000,c; p=t; $1="";$2=""; c=substr($0,1,150)} END{print "EDGE last",c}'
+  { head -1 /tmp/dax-benchmark.sh; echo "PS4='+T \${EPOCHREALTIME} '; set -x"; tail -n +2 /tmp/dax-benchmark.sh; } > /tmp/edges.sh
+  s=$(date +%s%N); BENCH_PROVIDER=floo bash /tmp/edges.sh 2>/tmp/x.log | grep -E 'BENCH_PHASE'; echo "RUN bench_ms=$(( ($(date +%s%N)-s)/1000000 ))"
+  awk '/^\+*T [0-9.]+ /{t=$2; if(c!=""&&t-p>=0.04)printf "EDGE %6.0f ms %s\n",(t-p)*1000,c; p=t; $1="";$2=""; c=substr($0,1,150)} END{print "EDGE last",c}' /tmp/x.log
+  exit 0;; tmpfs:*)
+  # The whole build with /tmp's files in huge pages where they are large enough, or not (its default).
+  mount -o remount,huge=${PLAN#tmpfs:} /tmp; grep ' /tmp ' /proc/mounts; m() { awk '/^(MemAvailable|Shmem|ShmemHugePages):/{printf "%s%d ",$1,$2/1024}' /proc/meminfo; }
+  BENCH_KEEP_ROOT=true BENCH_PROVIDER=floo stdbuf -oL bash /tmp/dax-benchmark.sh 2>/dev/null | while IFS= read -r l; do case "$l" in BENCH_PHASE*) echo "HUGE ${PLAN#tmpfs:} $l $(m)";; esac; done
+  s=$(date +%s%N); du -skx /tmp/opencode-provider-benchmark; echo "HUGE ${PLAN#tmpfs:} du $(( ($(date +%s%N)-s)/1000000 ))"; s=$(date +%s%N); rm -rf /tmp/opencode-provider-benchmark; echo "HUGE ${PLAN#tmpfs:} rm $(( ($(date +%s%N)-s)/1000000 ))"
   exit 0;; early:*)
   ra=${PLAN#early:}
   for b in vda vdb vdc; do echo $ra > /sys/block/$b/queue/read_ahead_kb; done
