@@ -1,6 +1,8 @@
 // Where a start's time goes: 5 default sandboxes one after another, then 4 bursts of 30.
 // Prints the create and the first command of each apart. N sets a burst's size, 30 at most.
-import { FlooClient } from 'floo-sandbox';
+// SDK names the module to time, ROW how many go one after another first (0: none).
+const { FlooClient } = await import(process.env.SDK ?? 'floo-sandbox');
+const rows = Number(process.env.ROW ?? 9);
 const client = new FlooClient({ apiKey: process.env.FLOO_API_KEY, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID });
 const app = await client.apps.fromName('burst-split-check', { createIfMissing: true });
 const image = client.images.fromRegistry('node:22');
@@ -27,8 +29,8 @@ const said = (what, got) => {
 async function ended(got) { await Promise.all(got.map(async ({ sb }) => { await sb.terminate(); live.delete(sb); })); }
 try {
   const row = [];
-  for (let i = 0; i < 9; i++) { const x = await one(); if (i) row.push(x); await ended([x]); await sleep(1000); console.log(new Date().toISOString(), i, Math.round(x.create), Math.round(x.first)); }
-  said('one after another', row);
+  for (let i = 0; i < rows; i++) { const x = await one(); if (i) row.push(x); await ended([x]); await sleep(1000); console.log(new Date().toISOString(), i, Math.round(x.create), Math.round(x.first)); }
+  if (row.length) said('one after another', row);
   for (let i = 1; i <= Number(process.env.BURSTS ?? 4); i++) {
     await sleep(30_000);
     const got = await Promise.all(Array.from({ length: n }, one));
