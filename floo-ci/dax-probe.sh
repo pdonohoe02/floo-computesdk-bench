@@ -94,6 +94,24 @@ PY
   mount -o remount,huge=${PLAN#tmpfs:} /tmp; grep ' /tmp ' /proc/mounts; m() { awk '/^(MemAvailable|Shmem|ShmemHugePages):/{printf "%s%d ",$1,$2/1024}' /proc/meminfo; }
   BENCH_KEEP_ROOT=true BENCH_PROVIDER=floo stdbuf -oL bash /tmp/dax-benchmark.sh 2>/dev/null | while IFS= read -r l; do case "$l" in BENCH_PHASE*) echo "HUGE ${PLAN#tmpfs:} $l $(m)";; esac; done
   s=$(date +%s%N); du -skx /tmp/opencode-provider-benchmark; echo "HUGE ${PLAN#tmpfs:} du $(( ($(date +%s%N)-s)/1000000 ))"; s=$(date +%s%N); rm -rf /tmp/opencode-provider-benchmark; echo "HUGE ${PLAN#tmpfs:} rm $(( ($(date +%s%N)-s)/1000000 ))"
+  exit 0;; fresh)
+  # One whole build in a new sandbox with 2 MiB pages, as a rated one has: how much of its CPU time others took.
+  cat > /tmp/keep.c <<'C'
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdarg.h>
+#include <sys/prctl.h>
+int prctl(int o, ...) { va_list v; va_start(v, o); unsigned long a = va_arg(v, unsigned long), b = va_arg(v, unsigned long), c = va_arg(v, unsigned long), d = va_arg(v, unsigned long); va_end(v);
+  if (o == PR_SET_THP_DISABLE) return 0;
+  return ((int (*)(int, ...))dlsym(RTLD_NEXT, "prctl"))(o, a, b, c, d); }
+C
+  gcc -O2 -shared -fPIC -o /usr/lib/keep.so /tmp/keep.c -ldl || exit 1
+  mount -o remount,huge=within_size /tmp; echo always > $T/enabled
+  (while sleep 1; do echo "$(date +%s) $(awk '/^cpu /{print $2+$3,$4,$5,$9}' /proc/stat) $(awk '/^AnonPages/{a=$2} /^MemAvail/{m=$2} /^SwapTotal/{t=$2} /^SwapFree/{f=$2} END{print int(a/1024), int(m/1024), int((t-f)/1024)}' /proc/meminfo)"; done) > /tmp/each & K=$!
+  LD_PRELOAD=/usr/lib/keep.so BENCH_PROVIDER=floo bash /tmp/dax-benchmark.sh > /tmp/w.log 2>&1; rc=$?; kill $K
+  echo "FRESH rc=$rc $(date -u +%T) $(awk 'NR==1{u=$2;y=$3;i=$4;s=$5} {if($6>A)A=$6; if(NR==1||$7<M)M=$7; if($8>S)S=$8} END{t=$2-u+$3-y+$4-i+$5-s; printf "user=%.1f sys=%.1f idle=%.1f steal=%.1f %% anon=%d avail=%d swap=%d", 100*($2-u)/t, 100*($3-y)/t, 100*($4-i)/t, 100*($5-s)/t, A, M, S}' /tmp/each) oom=$(awk '/^oom_kill /{print $2}' /proc/vmstat) total_mib=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo) $(grep -a BENCH_PHASE /tmp/w.log | cut -f2,3 | tr '\t\n' '= ')"
+  awk 'NR>1&&NR%4==1{t=$2-u+$3-y+$4-i+$5-s; printf "%d/%d/%d/%d ", 100*($2-u)/t, 100*($3-y)/t, 100*($4-i)/t, 100*($5-s)/t} NR%4==1{u=$2;y=$3;i=$4;s=$5} END{print ""}' /tmp/each | sed 's/^/EACH4S user\/sys\/idle\/steal /'
+  [ $rc = 0 ] || tail -25 /tmp/w.log
   exit 0;; ahead)
   # The whole build with 2 MiB pages, whose memory fills in its type check: as it is, with the kernel making
   # room earlier, with it taking unused files in /tmp before programs' own, with both, and with the build on the disk.
