@@ -18,7 +18,7 @@ permissions:
 
 env:
   UPSTREAM: f011b92
-  FLOO_SANDBOX: 0.9.1
+  FLOO_SANDBOX: 0.9.2
   FLOO_API_KEY: ${{ secrets.FLOO_API_KEY }}
   FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
   FLOO_API_URL: https://api.getfloo.com
