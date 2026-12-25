@@ -153,11 +153,28 @@ def cost():
         print(f"==== {name} by kind", {k: round(v, 1) for k, v in sorted(sums.items(), key=lambda x: -x[1])})
         print("\n".join(l for l in said[:45])); print("CHILDREN")
         print(out("perf report -i /tmp/p.data --children -g none --sort sym 2>/dev/null | grep -v '^#' | grep '\\[k\\]' | grep -E 'ksys_sync|iterate_supers|ext4|jbd2|sync_|writeback|wait|blk_mq|x64_sys|exc_page|security|schedule|softirq|irq' | head -60"))
+def big(root, how):
+    """The first 256 MB a new sandbox writes, as the bench does: how is the dirty limit, and whether to profile."""
+    ratio, prof = how.rstrip("p"), how.endswith("p"); open("/proc/sys/vm/dirty_ratio", "w").write(ratio)
+    q = "/sys/block/vdc/queue/"; print("queue", {k: out(f"cat {q}{k}") for k in ("wbt_lat_usec", "scheduler", "max_segments", "max_sectors_kb", "nr_requests", "nomerges")})
+    if prof:
+        print(out("apt-get update -qq && apt-get install -y -qq linux-perf 2>&1 | tail -1; echo 0 > /proc/sys/kernel/kptr_restrict; echo -1 > /proc/sys/kernel/perf_event_paranoid"))
+    def once(i):
+        was = [int(x) for x in out("grep ' vdc ' /proc/diskstats").split()[3:]]
+        s = time.perf_counter(); subprocess.run(["sh", "-c", f"head -c {256 * MIB} /dev/zero > {root}/big{i} && sync"]); t = (time.perf_counter() - s) * 1000
+        now = [int(x) for x in out("grep ' vdc ' /proc/diskstats").split()[3:]]
+        print(f"big {how} write {i}: {t:.0f} ms, {256 * 1.048576 / t * 1000:.0f} MB/s, writes {now[4] - was[4]}, KiB each {(now[6] - was[6]) // 2 // max(1, now[4] - was[4])}, free {out('grep MemFree /proc/meminfo')}")
+    if not prof:
+        for i in range(3): once(i); os.unlink(f"{root}/big{i}"); os.sync()
+        return
+    subprocess.run(["sh", "-c", f"perf record -e cpu-clock -F 10000 -a -g -o /tmp/p.data -- sh -c 'head -c {256 * MIB} /dev/zero > {root}/bigp && sync'"], capture_output=True)
+    print(out("perf report -i /tmp/p.data --no-children -g none --sort sym 2>/dev/null | grep -v '^#' | grep . | head -45; echo CHILDREN; perf report -i /tmp/p.data --children -g none --sort sym 2>/dev/null | grep -v '^#' | grep . | head -70; perf report -i /tmp/p.data --header-only | grep -i duration"))
 root, what = sys.argv[1], sys.argv[2]
 if what == "facts": facts()
 elif what == "starts": starts()
 elif what == "cost": cost()
 elif what == "gaps": gaps()
+elif what.startswith("big"): big(root, what[3:])
 elif what == "dirty": dirty()
 elif what == "writes": writes("/var/tmp", "root"); writes(root, "volume")
 elif what == "fill": fill(root)
