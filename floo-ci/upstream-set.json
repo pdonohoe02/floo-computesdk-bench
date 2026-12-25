@@ -1,3 +1,58 @@
 [
-  { "name": "cpus-files-2", "file": "floo-ci/cpus-files.mjs", "patch": "", "env": "", "args": "" }
+  {
+    "name": "core-before",
+    "file": "floo-ci/core.mjs",
+    "patch": "",
+    "env": "",
+    "args": ""
+  },
+  {
+    "name": "rootfs-1x512-a",
+    "file": "benchmarks/stealth/sandbox/rootfs.bench.ts",
+    "args": "--iterations 2",
+    "env": "FLOO_SIZE=1x512",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "fs-io-1x512",
+    "file": "benchmarks/stealth/sandbox/sandbox-fs-io.bench.ts",
+    "args": "--iterations 3",
+    "env": "FLOO_SIZE=1x512",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "fs-io-4x8192",
+    "file": "benchmarks/stealth/sandbox/sandbox-fs-io.bench.ts",
+    "args": "--iterations 3",
+    "env": "FLOO_SIZE=4x8192",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "fs-api-1x512",
+    "file": "benchmarks/stealth/sandbox/sandbox-fs-api.bench.ts",
+    "args": "--iterations 20",
+    "env": "FLOO_SIZE=1x512",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "volumes-1x512",
+    "file": "benchmarks/stealth/sandbox/volumes.bench.ts",
+    "args": "--iterations 4",
+    "env": "FLOO_SIZE=1x512",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "rootfs-1x512-b",
+    "file": "benchmarks/stealth/sandbox/rootfs.bench.ts",
+    "args": "--iterations 2",
+    "env": "FLOO_SIZE=1x512",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "core-after",
+    "file": "floo-ci/core.mjs",
+    "patch": "",
+    "env": "",
+    "args": ""
+  }
 ]
