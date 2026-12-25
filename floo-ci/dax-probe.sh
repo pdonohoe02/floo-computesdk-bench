@@ -8,10 +8,13 @@ snap() { { awk '/^cpu /{print "user",$2+$3;print "sys",$4;print "idle",$5;print 
   } > /tmp/snap.$1; }
 delta() { echo "DELTA $3 $(awk 'NR==FNR{a[$1]=$2;next}{d=$2-a[$1]; if(d)printf "%s=%d ",$1,d}' /tmp/snap.$1 /tmp/snap.$2) mem_avail_mib=$(awk '/MemAvail/{print int($2/1024)}' /proc/meminfo)"; }
 speed() { echo "SPEED $(date -u +%T) host=$(curl -s -m 5 https://checkip.amazonaws.com | sha256sum | cut -c1-2) $(for n in 1 1 $(nproc); do printf 'sha%s=%s ' $n $(openssl speed -multi $n -seconds 1 -bytes 65536 -evp sha256 2>/dev/null | tail -1 | awk '{print int($NF/1000)}'); done) $(python3 -c '
-import time
-b = bytearray(256 << 20); t = time.perf_counter()
-for _ in range(4): c = bytes(b)
-print("copy_gb_s=%.1f" % (1 / (time.perf_counter() - t)))')"; }
+import hashlib, time
+b = bytes(1 << 20); at = []
+for _ in range(150):
+    t = time.perf_counter()
+    for _ in range(20): hashlib.sha256(b).digest()
+    at.append(20 * 1.048576 / (time.perf_counter() - t))
+print("slices", *[int(sorted(at)[int(q * 149)]) for q in (0, .1, .25, .5, .75, .9, 1)])')"; }
 speed
 case "${PLAN:-main}" in cpu0) exit 0;; smt*)
   # Do this sandbox's own vCPUs get a physical core each? One sha256 pinned to each of n vCPUs, 4 s at a time.
