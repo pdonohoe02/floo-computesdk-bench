@@ -112,6 +112,44 @@ C
   echo "FRESH rc=$rc $(date -u +%T) $(awk 'NR==1{u=$2;y=$3;i=$4;s=$5} {if($6>A)A=$6; if(NR==1||$7<M)M=$7; if($8>S)S=$8} END{t=$2-u+$3-y+$4-i+$5-s; printf "user=%.1f sys=%.1f idle=%.1f steal=%.1f %% anon=%d avail=%d swap=%d", 100*($2-u)/t, 100*($3-y)/t, 100*($4-i)/t, 100*($5-s)/t, A, M, S}' /tmp/each) oom=$(awk '/^oom_kill /{print $2}' /proc/vmstat) total_mib=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo) $(grep -a BENCH_PHASE /tmp/w.log | cut -f2,3 | tr '\t\n' '= ')"
   awk 'NR>1&&NR%4==1{t=$2-u+$3-y+$4-i+$5-s; printf "%d/%d/%d/%d ", 100*($2-u)/t, 100*($3-y)/t, 100*($4-i)/t, 100*($5-s)/t} NR%4==1{u=$2;y=$3;i=$4;s=$5} END{print ""}' /tmp/each | sed 's/^/EACH4S user\/sys\/idle\/steal /'
   [ $rc = 0 ] || tail -25 /tmp/w.log
+  exit 0;; swap)
+  # Programs whose memory, read again and again as a garbage collector does, fills what the build's own files in
+  # /tmp leave, and a little more: which way of swapping those files out costs them least?
+  cat > /tmp/heap.c <<'C'
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+typedef unsigned long u;
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+int main(int c, char **v) {
+  u procs = atoi(v[1]), n = atol(v[2]) << 17, step = 8 << 20; double b = now();
+  for (u k = 0; k < procs; k++) if (!fork()) {
+    u *p = mmap(0, n * 8, 3, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0), x = k + 1, sum = 0, marked = step;
+    for (u at = 0; at < n; at += step) {
+      for (u i = at; i < at + step && i < n; i += 8) for (int j = 0; j < 4; j++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; p[i + j] = x; }
+      if (at > marked * 3 / 2) { for (u i = 0; i < at; i += 8) sum += p[i]; marked = at; } }
+    for (int r = 0; r < 4; r++) for (u i = 0; i < n; i += 8) sum += p[i];
+    _exit(sum == 42); }
+  int st, bad = 0; while (wait(&st) > 0) bad += st != 0;
+  struct rusage r; getrusage(RUSAGE_CHILDREN, &r);
+  printf("bad=%d wall=%.1f user=%.1f sys=%.1f major=%ld", bad, now() - b, r.ru_utime.tv_sec + r.ru_utime.tv_usec / 1e6, r.ru_stime.tv_sec + r.ru_stime.tv_usec / 1e6, r.ru_majflt); return 0; }
+C
+  gcc -O2 -o /usr/lib/heap /tmp/heap.c || exit 1
+  mount -o remount,huge=within_size /tmp; echo always > $T/enabled
+  sed '/^if ! phase typecheck/,$d' /tmp/dax-benchmark.sh > /tmp/early.sh; BENCH_KEEP_ROOT=true BENCH_PROVIDER=floo bash /tmp/early.sh > /dev/null 2>&1
+  echo "SWAP files $(du -sm /tmp | cut -f1) MiB; $(sysctl vm.page-cluster vm.watermark_boost_factor vm.swappiness vm.compaction_proactiveness | tr '\n' ' ') ttl $(cat /sys/kernel/mm/lru_gen/min_ttl_ms)"
+  v() { awk -v k=$1 '$1==k{print $2}' /proc/vmstat; }
+  w() { # label page-cluster boost swappiness each
+    find /tmp -type f -exec cat {} + > /dev/null; sysctl -qw vm.page-cluster=$2 vm.watermark_boost_factor=$3 vm.swappiness=$4
+    zo=$(v zswpout); zi=$(v zswpin); sp=$(v thp_split_page); cs=$(v compact_stall); r=$(/usr/lib/heap 8 $5)
+    echo "SWAP $1 each=$5 $r zswpout=$(( $(v zswpout)-zo )) zswpin=$(( $(v zswpin)-zi )) split=$(( $(v thp_split_page)-sp )) compact=$(( $(v compact_stall)-cs )) oom=$(v oom_kill)"; }
+  w fits 3 15000 60 1300
+  for r in 1 2; do for o in $( [ $r = 1 ] && echo now one noboost both both200 || echo both200 both noboost one now ); do case $o in
+    now) w now 3 15000 60 1700;; one) w one 0 15000 60 1700;; noboost) w noboost 3 0 60 1700;; both) w both 0 0 60 1700;; both200) w both200 0 0 200 1700;; esac; done; done
   exit 0;; ahead)
   # The whole build with 2 MiB pages, whose memory fills in its type check: as it is, with the kernel making
   # room earlier, with it taking unused files in /tmp before programs' own, with both, and with the build on the disk.
