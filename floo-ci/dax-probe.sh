@@ -39,7 +39,30 @@ for k, c in n.most_common(14): print("BUSY %4d looks, %.2f to %.2f s: %s" % (c, 
   if [ "$PLAN" = prep1 ]; then step look apt-get update -qq; step look apt-get install -y -qq $P; else step plain apt-get update -qq; step plain apt-get install -y -qq $P; fi
   tail -5 /tmp/out.txt | sed 's/^/OUT /'; du -sm /var/lib/apt/lists /var/cache/apt | sed 's/^/SIZE /'
   step plain apt-get update -qq; step plain apt-get install -y -qq $P; step plain apt-get update -qq; step plain apt-get install -y -qq $P
-  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; smt*)
+  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; where*)
+  # A whole build with 2 MiB pages while perf looks at every CPU 249 times a second: what the kernel does in each step.
+  gcc -v >/dev/null 2>&1; cat > /tmp/keep.c <<'C'
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdarg.h>
+#include <sys/prctl.h>
+int prctl(int o, ...) { va_list v; va_start(v, o); unsigned long a = va_arg(v, unsigned long), b = va_arg(v, unsigned long), c = va_arg(v, unsigned long), d = va_arg(v, unsigned long); va_end(v);
+  if (o == PR_SET_THP_DISABLE) return 0;
+  return ((int (*)(int, ...))dlsym(RTLD_NEXT, "prctl"))(o, a, b, c, d); }
+C
+  gcc -O2 -shared -fPIC -o /usr/lib/keep.so /tmp/keep.c -ldl || exit 1
+  apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq linux-perf >/dev/null 2>&1; rm -rf /var/lib/apt/lists/*; PERF=$(ls /usr/bin/perf* | head -1); $PERF --version
+  mount -o remount,huge=within_size /tmp; echo always > $T/enabled; echo 0 > /proc/sys/kernel/kptr_restrict; echo -1 > /proc/sys/kernel/perf_event_paranoid
+  mono() { python3 -c 'import time; print("%.3f" % time.clock_gettime(time.CLOCK_MONOTONIC))'; }
+  $PERF record -q -k CLOCK_MONOTONIC -e cpu-clock -F 249 -a -o /root/perf.data sleep 600 > /dev/null 2>&1 & sleep 1.5
+  b=$(mono); echo "$b begin" > /root/marks
+  LD_PRELOAD=/usr/lib/keep.so BENCH_PROVIDER=floo stdbuf -oL bash /tmp/dax-benchmark.sh 2>/tmp/err.log | while IFS= read -r l; do case "$l" in BENCH_PHASE*|BENCH_DISK*) echo "$(mono) $(echo "$l" | tr '\t' ' ')" >> /root/marks;; esac; done
+  echo "$(mono) BENCH_PHASE cleanup 0" >> /root/marks; pkill -INT perf; sleep 3; sed 's/^/MARK /' /root/marks
+  awk 'NR>1{print p, $1, $2"_"$3} {p=$1}' /root/marks | while read -r from to name; do echo "STEP $name $(awk -v a=$from -v b=$to 'BEGIN{printf "%.2f", b-a}') s"
+    awk -v a=$from -v b=$to 'BEGIN{exit !(b-a>0.25)}' || continue
+    $PERF report -i /root/perf.data --time $from,$to --sort dso --stdio 2>/dev/null | grep -vE '^#|^$' | head -7 | sed 's/^/  DSO/'
+    $PERF report -i /root/perf.data --time $from,$to --sort comm,symbol --stdio 2>/dev/null | grep -E '\[k\]' | grep -vE 'idle|halt' | head -22 | sed 's/^/  SYM/'; done
+  exit 0;; smt*)
   # Do this sandbox's own vCPUs get a physical core each? One sha256 pinned to each of n vCPUs, 4 s at a time.
   for round in 1 2 3; do for n in 1 8 4 8; do for k in 1 2; do
     b=$(awk '/^cpu /{print $9}' /proc/stat); rm -f /tmp/v.*
