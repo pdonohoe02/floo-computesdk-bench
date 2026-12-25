@@ -39,7 +39,52 @@ for k, c in n.most_common(14): print("BUSY %4d looks, %.2f to %.2f s: %s" % (c, 
   if [ "$PLAN" = prep1 ]; then step look apt-get update -qq; step look apt-get install -y -qq $P; else step plain apt-get update -qq; step plain apt-get install -y -qq $P; fi
   tail -5 /tmp/out.txt | sed 's/^/OUT /'; du -sm /var/lib/apt/lists /var/cache/apt | sed 's/^/SIZE /'
   step plain apt-get update -qq; step plain apt-get install -y -qq $P; step plain apt-get update -qq; step plain apt-get install -y -qq $P
-  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; turbo*)
+  dpkg -r --force-depends python3-setuptools > /dev/null 2>&1; step plain apt-get install -y -qq $P; exit 0;; dry*)
+  # The build tool's first seconds alone (it lists its tasks and hashes their files, and runs none), again and again,
+  # with its process's futex hash as the kernel makes it, larger, or the machine's one.
+  sed '/^if ! phase typecheck/,$d' /tmp/dax-benchmark.sh > /tmp/early.sh; BENCH_KEEP_ROOT=true BENCH_PROVIDER=floo bash /tmp/early.sh 2>/dev/null | grep -a BENCH_PHASE
+  cat > /tmp/slots.c <<'C'
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/ptrace.h>
+#include <sys/user.h>
+#include <sys/wait.h>
+#include <unistd.h>
+/* slots N program...: run it with prctl(PR_FUTEX_HASH, PR_FUTEX_HASH_SET_SLOTS, N) made by itself as it starts. */
+int main(int c, char **v) {
+  int st; pid_t p = fork(); if (!p) { ptrace(PTRACE_TRACEME, 0, 0, 0); execv(v[2], v + 2); _exit(127); }
+  waitpid(p, &st, 0); struct user_regs_struct o, r; ptrace(PTRACE_GETREGS, p, 0, &o); r = o;
+  long w = ptrace(PTRACE_PEEKTEXT, p, o.rip, 0); ptrace(PTRACE_POKETEXT, p, o.rip, (w & ~0xffffL) | 0x050f);
+  r.rax = 157; r.rdi = 78; r.rsi = 1; r.rdx = atol(v[1]); r.r10 = 0; r.r8 = 0; ptrace(PTRACE_SETREGS, p, 0, &r);
+  ptrace(PTRACE_SINGLESTEP, p, 0, 0); waitpid(p, &st, 0); ptrace(PTRACE_GETREGS, p, 0, &r);
+  if ((long)r.rax) fprintf(stderr, "SLOTS refused %ld\n", (long)r.rax);
+  ptrace(PTRACE_POKETEXT, p, o.rip, w); ptrace(PTRACE_SETREGS, p, 0, &o); ptrace(PTRACE_DETACH, p, 0, 0);
+  waitpid(p, &st, 0); return WEXITSTATUS(st); }
+C
+  gcc -O2 -o /usr/lib/slots /tmp/slots.c || exit 1
+  cd /tmp/opencode-provider-benchmark/repo || exit 1; B=$(ls -d $PWD/node_modules/.bun/@turbo+linux-64@*/node_modules/@turbo/linux-64/bin/turbo | head -1); file $B 2>/dev/null; export TURBO_TELEMETRY_DISABLED=1 PATH=$(dirname $(find /tmp/opencode-provider-benchmark -name bun -type f -perm -u+x | head -1)):$PATH
+  one() { l=$1; shift; TIMEFORMAT='%R wall, %U user, %S sys'; t=$( { time "$@" typecheck --dry=json > /tmp/dry.out 2>/tmp/dry.err; } 2>&1 ); echo "DRY $l $t $(grep -m1 SLOTS /tmp/dry.err) $(wc -c < /tmp/dry.out)"; }
+  one first $B; tail -3 /tmp/dry.err
+  for i in 1 2 3 4 5; do one plain $B; one slots0 /usr/lib/slots 0 $B; one slots1024 /usr/lib/slots 1024 $B; one slots16 /usr/lib/slots 16 $B; RAYON_NUM_THREADS=4 one rayon4 $B; RAYON_NUM_THREADS=2 one rayon2 $B; one cpu4 taskset -c 0-3 $B; one cpu1 taskset -c 0 $B; done
+  (apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq strace linux-perf) >/dev/null 2>&1; PERF=$(ls /usr/bin/perf* | head -1); echo 0 > /proc/sys/kernel/kptr_restrict; echo -1 > /proc/sys/kernel/perf_event_paranoid
+  strace -f -q -o /root/st $B typecheck --dry=json > /dev/null 2>&1
+  python3 - <<'PY'
+import collections, re
+c = collections.Counter(); a = collections.Counter(); r = collections.Counter(); ops = collections.Counter()
+for l in open("/root/st", errors="replace"):
+    m = re.search(r"^\d+ +(\w+)\(", l)
+    if m: c[m.group(1)] += 1
+    m = re.search(r"futex\((0x\w+), (\w+)", l)
+    if m: a[m.groups()] += 1; ops[m.group(2)] += 1
+    m = re.search(r"FUTEX_WAKE_PRIVATE, \d+\) += (\d+)", l)
+    if m: r["woke " + m.group(1)] += 1
+print("CALLS", c.most_common(16)); print("FUTEX", ops, r.most_common(4), len(a), "addresses", a.most_common(12))
+PY
+  $PERF record -q -e cpu-clock -g -F 499 -a -o /root/p.data $B typecheck --dry=json > /dev/null 2>&1
+  $PERF report -i /root/p.data --no-children --comm turbo --sort sym -g none 2>/dev/null | grep -v '^#' | grep . | head -40 | sed 's/^/TOP /'
+  $PERF report -i /root/p.data --children --comm turbo --sort sym -g none 2>/dev/null | grep -v '^#' | grep '\[k\]' | head -50 | sed 's/^/INCL /'; exit 0;; turbo*)
   # What the build tool does while the type check runs: its CPU time by the second, its threads, and which locks it waits for.
   apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq strace >/dev/null 2>&1; rm -rf /var/lib/apt/lists/*; grep -E 'PRETTY' /etc/os-release; uname -r; zcat /proc/config.gz 2>/dev/null | grep -E 'FUTEX|PARAVIRT_SPIN|FTRACE_SYSC|NR_CPUS='
   echo always > $T/enabled; mount -o remount,huge=within_size /tmp
