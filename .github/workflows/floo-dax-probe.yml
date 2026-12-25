@@ -19,7 +19,7 @@ jobs:
       FLOO_APP_NAME: computesdk-bench
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
-      PLANS: 'livefix-1,live511-1,livemid-1,livefix-2,live511-2,livemid-2,livefix-3,live511-3,livemid-3,livefix-4,live511-4,livemid-4'
+      PLANS: 'cpu0,cpu0,cpu0,cpu0,cpu0,cpu0,cpu0,cpu0,cpu0,cpu0,cpu0,cpu0,cpu0,cpu0'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
