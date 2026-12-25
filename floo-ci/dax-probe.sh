@@ -16,7 +16,28 @@ for _ in range(150):
     at.append(20 * 1.048576 / (time.perf_counter() - t))
 print("slices", *[int(sorted(at)[int(q * 149)]) for q in (0, .1, .25, .5, .75, .9, 1)])')"; }
 speed
-case "${PLAN:-main}" in cpu0) exit 0;; prep*)
+case "${PLAN:-main}" in cpu0)
+  # the clock one CPU runs at, and how much of a core it gets each cycle
+  cat > /tmp/core.c <<'C'
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <time.h>
+static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec*1e-9;}
+static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return x<y?-1:x>y;}
+#define T10(x) x x x x x x x x x x
+int main(void){enum{N=300};static double g[N],w[N];
+ for(int i=0;i<N;i++){double t=now();uint64_t x=3;long n=20000;
+  __asm__ volatile("1:\n" T10(T10("imul %0,%0\n")) "dec %1\njnz 1b":"+r"(x),"+r"(n)::"cc");
+  g[i]=20000*100*3.0/(now()-t)/1e9;
+  t=now();n=100000;
+  __asm__ volatile("1:\n" T10("add $1,%%r8\nadd $1,%%r9\nadd $1,%%r10\nadd $1,%%r11\nlea 1(%%rsi),%%rsi\nadd $1,%%rdi\n") "dec %0\njnz 1b":"+r"(n)::"cc","r8","r9","r10","r11","rsi","rdi");
+  w[i]=100000*62.0/(now()-t)/1e9;}
+ qsort(g,N,8,cmp);qsort(w,N,8,cmp);
+ printf("clock GHz p10 %.2f p50 %.2f p90 %.2f max %.2f; adds a cycle p10 %.2f p50 %.2f p90 %.2f\n",g[N/10],g[N/2],g[N*9/10],g[N-1],w[N/10]/g[N/2],w[N/2]/g[N/2],w[N*9/10]/g[N/2]);}
+C
+  gcc -O2 -o /tmp/core /tmp/core.c && for n in 1 2 3; do echo "CORE $(date -u +%T.%N | cut -c1-12) $(/tmp/core)"; sleep 0.3; done; grep -m1 "model name" /proc/cpuinfo
+  exit 0;; prep*)
   # What the first step waits for: apt's package lists fetched, read and used, with none kept, and again with them kept.
   export DEBIAN_FRONTEND=noninteractive TIMEFORMAT='%R s, user %U, sys %S'
   P="bash build-essential ca-certificates curl git python3 python3-setuptools unzip"
