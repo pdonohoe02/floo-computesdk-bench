@@ -7,7 +7,13 @@ snap() { { awk '/^cpu /{print "user",$2+$3;print "sys",$4;print "idle",$5;print 
   awk '$1=="some"{split($5,a,"=");print "psi_cpu_us",a[2]}' /proc/pressure/cpu 2>/dev/null; awk '$1=="some"{split($5,a,"=");print "psi_io_us",a[2]}' /proc/pressure/io 2>/dev/null
   } > /tmp/snap.$1; }
 delta() { echo "DELTA $3 $(awk 'NR==FNR{a[$1]=$2;next}{d=$2-a[$1]; if(d)printf "%s=%d ",$1,d}' /tmp/snap.$1 /tmp/snap.$2) mem_avail_mib=$(awk '/MemAvail/{print int($2/1024)}' /proc/meminfo)"; }
-case "${PLAN:-main}" in smt*)
+speed() { echo "SPEED host=$(curl -s -m 5 https://checkip.amazonaws.com | sha256sum | cut -c1-6) $(for n in 1 4 8; do printf 'sha%s=%s ' $n $(openssl speed -multi $n -seconds 1 -bytes 65536 -evp sha256 2>/dev/null | tail -1 | awk '{print int($NF/1000)}'); done) $(python3 -c '
+import time
+b = bytearray(256 << 20); t = time.perf_counter()
+for _ in range(4): c = bytes(b)
+print("copy_gb_s=%.1f" % (1 / (time.perf_counter() - t)))')"; }
+speed
+case "${PLAN:-main}" in cpu0) exit 0;; smt*)
   # Do this sandbox's own vCPUs get a physical core each? One sha256 pinned to each of n vCPUs, 4 s at a time.
   for round in 1 2 3; do for n in 1 8 4 8; do for k in 1 2; do
     b=$(awk '/^cpu /{print $9}' /proc/stat); rm -f /tmp/v.*
@@ -146,12 +152,11 @@ C
   v() { awk -v k=$1 '$1==k{print $2}' /proc/vmstat; }
   w() { # label page-cluster boost swappiness each
     find /tmp -type f -exec cat {} + > /dev/null; sysctl -qw vm.page-cluster=$2 vm.watermark_boost_factor=$3 vm.swappiness=$4
-    zo=$(v zswpout); zi=$(v zswpin); sp=$(v thp_split_page); cs=$(v compact_stall); r=$(timeout 30 /usr/lib/heap 8 $5 || { pkill -x heap; sleep 1; echo "wall=30.0+ stopped"; })
+    zo=$(v zswpout); zi=$(v zswpin); sp=$(v thp_split_page); cs=$(v compact_stall); r=$(timeout 20 /usr/lib/heap 8 $5 || { pkill -x heap; sleep 1; echo "wall=20.0+ stopped"; })
     echo "SWAP $1 each=$5 $r zswpout=$(( $(v zswpout)-zo )) zswpin=$(( $(v zswpin)-zi )) split=$(( $(v thp_split_page)-sp )) compact=$(( $(v compact_stall)-cs )) oom=$(v oom_kill)"; }
   L=/sys/kernel/mm/lru_gen/enabled; cat $L
   w fits 3 15000 60 1300
-  for n in 1 2 3 4; do for o in $( [ $((n%2)) = 1 ] && echo gen3 gen0 old3 full0 || echo full0 old3 gen0 gen3 ); do
-    case $o in old*) echo n > $L;; *) echo y > $L;; esac; w=60; [ $o = full0 ] && w=200; w $o ${o#${o%?}} 15000 $w 1850; done; done
+  for n in 1 2 3 4 5 6 7 8 9 10; do for o in $( [ $((n%2)) = 1 ] && echo gen3 gen0 || echo gen0 gen3 ); do w $o ${o#gen} 15000 60 1850; done; done
   echo y > $L
   exit 0;; ahead)
   # The whole build with 2 MiB pages, whose memory fills in its type check: as it is, with the kernel making
