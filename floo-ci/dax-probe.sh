@@ -56,8 +56,8 @@ C
   mono() { python3 -c 'import time; print("%.3f" % time.clock_gettime(time.CLOCK_MONOTONIC))'; }
   $PERF record -q -k CLOCK_MONOTONIC -e cpu-clock -F 249 -a -o /root/perf.data sleep 600 > /dev/null 2>&1 & sleep 1.5
   b=$(mono); echo "$b begin" > /root/marks
-  LD_PRELOAD=/usr/lib/keep.so BENCH_PROVIDER=floo stdbuf -oL bash /tmp/dax-benchmark.sh 2>/tmp/err.log | while IFS= read -r l; do case "$l" in BENCH_PHASE*|BENCH_DISK*) echo "$(mono) $(echo "$l" | tr '\t' ' ')" >> /root/marks;; esac; done
-  echo "$(mono) BENCH_PHASE cleanup 0" >> /root/marks; pkill -INT perf; sleep 3; sed 's/^/MARK /' /root/marks
+  LD_PRELOAD=/usr/lib/keep.so BENCH_PROVIDER=floo stdbuf -oL bash /tmp/dax-benchmark.sh 2>/tmp/err.log | while IFS= read -r l; do case "$l" in BENCH_PHASE*|BENCH_DISK*) echo "$(mono) $(echo "$l" | tr '\t' ' ')" >> /root/marks; echo "VM $(echo "$l" | cut -f2) $(awk '/^(thp_fault_alloc|thp_fault_fallback|thp_split_page|thp_swpout|thp_collapse_alloc|compact_stall|zswpout|zswpin|pgfault|pgsteal_direct|pgsteal_kswapd) /{printf "%s=%s ",$1,$2}' /proc/vmstat) $(awk '/^(AnonPages|MemFree|Shmem|AnonHugePages):/{printf "%s=%d ",$1,$2/1024}' /proc/meminfo)" >> /root/vm;; esac; done
+  echo "$(mono) BENCH_PHASE cleanup 0" >> /root/marks; pkill -INT perf; sleep 3; sed 's/^/MARK /' /root/marks; cat /root/vm
   awk 'NR>1{print p, $1, $2"_"$3} {p=$1}' /root/marks | while read -r from to name; do echo "STEP $name $(awk -v a=$from -v b=$to 'BEGIN{printf "%.2f", b-a}') s"
     awk -v a=$from -v b=$to 'BEGIN{exit !(b-a>0.25)}' || continue
     $PERF script -i /root/perf.data --time $from,$to -F comm,ip,sym 2>/dev/null | python3 -c '
@@ -75,7 +75,10 @@ for l in sys.stdin:
     if comm == "swapper" and re.search("idle|halt", sym): idle += 1; continue
     if not ip.startswith("ffff"): user += 1; continue
     for name, pat in G:
-        if re.search(pat, sym): c[name] += 1; break
+        if re.search(pat, sym):
+            c[name] += 1
+            if name[:5] == "clear": other["=" + sym] += 1
+            break
     else: c["other"] += 1; other[sym] += 1
     byc[comm] += 1
 s = lambda n: "%.2f" % (n / 249)

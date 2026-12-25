@@ -19,7 +19,7 @@ jobs:
       FLOO_APP_NAME: computesdk-bench
       FLOO_ORG_ID: ${{ secrets.FLOO_ORG_ID }}
       FLOO_API_URL: https://api.getfloo.com
-      PLANS: 'cpu1,cpu2,cpu3'
+      PLANS: 'where1,where2,where3'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
