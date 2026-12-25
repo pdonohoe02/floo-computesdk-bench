@@ -27,10 +27,10 @@ const said = (what, got) => {
 async function ended(got) { await Promise.all(got.map(async ({ sb }) => { await sb.terminate(); live.delete(sb); })); }
 try {
   const row = [];
-  for (let i = 0; i < 6; i++) { const x = await one(); if (i) row.push(x); await ended([x]); await sleep(300); }
+  for (let i = 0; i < 9; i++) { const x = await one(); if (i) row.push(x); await ended([x]); await sleep(1000); console.log(new Date().toISOString(), i, Math.round(x.create), Math.round(x.first)); }
   said('one after another', row);
-  for (let i = 1; i <= 4; i++) {
-    await sleep(10_000);
+  for (let i = 1; i <= Number(process.env.BURSTS ?? 4); i++) {
+    await sleep(30_000);
     const got = await Promise.all(Array.from({ length: n }, one));
     said(`burst ${i} of ${n}`, got);
     await ended(got);
