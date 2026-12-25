@@ -54,7 +54,7 @@ for k, c in n.most_common(14): print("BUSY %4d looks, %.2f to %.2f s: %s" % (c, 
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
-static _Atomic int L __attribute__((aligned(64))); static int mode, in, out; static long each; static _Atomic long waits, slept, wakes, woke, early;
+static _Atomic int L __attribute__((aligned(64))), Q __attribute__((aligned(64))); static int mode, in, out; static long each; static _Atomic long waits, slept, wakes, woke, early;
 static int cas(int e, int v) { atomic_compare_exchange_strong(&L, &e, v); return e; }
 static void lock(void) {
   int c = cas(0, INT_MIN + 1); if (!c) return;
@@ -63,11 +63,12 @@ static void lock(void) {
   for (;;) {
     if (c < 0) {
       waits++;
-      if (mode == 1 && (syscall(SYS_getppid), atomic_load(&L) != c)) early++;
+      if (mode == 2) { Q++; if (syscall(SYS_getppid), atomic_load(&L) != c) early++; else if (!syscall(SYS_futex, &L, FUTEX_WAIT_PRIVATE, c, 0)) slept++; Q--; }
+      else if (mode == 1 && (syscall(SYS_getppid), atomic_load(&L) != c)) early++;
       else if (!syscall(SYS_futex, &L, FUTEX_WAIT_PRIVATE, c, 0)) slept++;
       c -= INT_MIN + 1; }
     int v = cas(c, INT_MIN + c); if (v == c) return; c = v; } }
-static void unlock(void) { if (atomic_fetch_add(&L, -(INT_MIN + 1)) != INT_MIN + 1) { wakes++; if (syscall(SYS_futex, &L, FUTEX_WAKE_PRIVATE, 1) > 0) woke++; } }
+static void unlock(void) { if (atomic_fetch_add(&L, -(INT_MIN + 1)) != INT_MIN + 1) { if (mode == 2 && !atomic_load(&Q)) { syscall(SYS_getppid); return; } wakes++; if (syscall(SYS_futex, &L, FUTEX_WAKE_PRIVATE, 1) > 0) woke++; } }
 static volatile char shared[4096];
 static void *work(void *a) { unsigned x = (long)a + 1; for (long i = 0; i < each; i++) { lock(); for (int k = 0; k < in; k++) shared[(k * 64) & 4095]++; unlock(); for (int k = 0; k < out; k++) x = x * 1103515245 + 12345; } return (void *)(long)x; }
 int main(int c, char **v) { mode = atoi(v[1]); int n = atoi(v[2]); in = atoi(v[3]); out = atoi(v[4]); each = 1600000 / n; pthread_t t[64]; struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
@@ -76,7 +77,8 @@ int main(int c, char **v) { mode = atoi(v[1]); int n = atoi(v[2]); in = atoi(v[3
   printf("MUSL mode=%d threads=%d in=%d out=%d wall=%.2f user=%.2f sys=%.2f waits=%ld slept=%ld early=%ld wakes=%ld woke=%ld\n", mode, n, in, out, b.tv_sec - a.tv_sec + (b.tv_nsec - a.tv_nsec) / 1e9, r.ru_utime.tv_sec + r.ru_utime.tv_usec / 1e6, r.ru_stime.tv_sec + r.ru_stime.tv_usec / 1e6, waits, slept, early, wakes, woke); return 0; }
 C
   gcc -O2 -pthread -o /usr/lib/ml /tmp/ml.c || exit 1
-  for w in "10 100" "20 400" "40 100"; do for r in 1 2; do for m in 0 1; do /usr/lib/ml $m 8 $w; done; done; /usr/lib/ml 0 1 $w; /usr/lib/ml 0 2 $w; done; exit 0;; dry*)
+  zcat /proc/config.gz | grep -E 'KPROBE|KEXEC|LIVEPATCH|BPF_SYSCALL|MODULES=|PREEMPT|HZ='; cat /proc/cmdline; grep -c . /proc/interrupts
+  for w in "10 100" "20 400" "40 100"; do for r in 1 2; do for m in 0 1 2; do /usr/lib/ml $m 8 $w; done; done; /usr/lib/ml 0 1 $w; /usr/lib/ml 0 2 $w; done; exit 0;; dry*)
   # The build tool's first seconds alone (it lists its tasks and hashes their files, and runs none), again and again,
   # with its process's futex hash as the kernel makes it, larger, or the machine's one.
   sed '/^if ! phase typecheck/,$d' /tmp/dax-benchmark.sh > /tmp/early.sh; BENCH_KEEP_ROOT=true BENCH_PROVIDER=floo bash /tmp/early.sh 2>/dev/null | grep -a BENCH_PHASE
