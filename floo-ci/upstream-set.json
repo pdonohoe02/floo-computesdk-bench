@@ -1,0 +1,5 @@
+[
+  {"name": "dax", "file": "benchmarks/sandbox/dax.bench.ts", "args": "--iterations 3"},
+  {"name": "os-capabilities-docker", "file": "benchmarks/stealth/sandbox/os-capabilities.bench.ts", "args": "--iterations 3", "patch": "docker-preset.patch"},
+  {"name": "ci-capabilities-docker", "file": "benchmarks/stealth/sandbox/sandbox-ci-capabilities.bench.ts", "args": "--iterations 1", "patch": "docker-preset.patch"}
+]
