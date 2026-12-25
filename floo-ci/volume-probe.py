@@ -95,6 +95,22 @@ def gaps(d="/var/tmp/g"):
         s = time.perf_counter(); os.sync(); return (time.perf_counter() - s) * 1e6
     def row(tag):
         print(tag, "sync after a gap of us:", " ".join(f"{g}:{st.median(one(g) for _ in range(100)):.0f}" for g in (0, 50, 100, 150, 200, 300, 500, 1000, 2000)))
+    def io(f):
+        def seen(): return {l.split()[2]: [int(x) for x in l.split()[3:]] for l in open("/proc/diskstats") if l.split()[2].startswith("vd")}
+        a = seen(); f(); b = seen()
+        return {k: dict(writes=b[k][4] - a[k][4], merged=b[k][5] - a[k][5], kib=(b[k][6] - a[k][6]) // 2, ms_busy=b[k][9] - a[k][9]) for k in b if b[k][4] != a[k][4]}
+    page = mmap.mmap(-1, 65536); page.write(bytes(65536))
+    fd = os.open(f"{d}/direct", os.O_RDWR | os.O_CREAT | os.O_DIRECT)
+    for i in range(16): os.pwrite(fd, page, i * 65536)
+    os.fsync(fd)
+    def direct(gap, size):
+        e = time.perf_counter() + gap * 1e-6
+        while time.perf_counter() < e: pass
+        s = time.perf_counter(); os.pwrite(fd, memoryview(page)[:size], 65536 * (n[0] % 16)); n[0] += 1; return (time.perf_counter() - s) * 1e6
+    for r in range(2):
+        for size in (4096, 65536): print(f"one direct write of {size} after a gap of us:", " ".join(f"{g}:{st.median(direct(g, size) for _ in range(200)):.0f}" for g in (0, 50, 100, 200, 300, 500, 1000, 3000)))
+    print("disk, 100 python writes+sync", io(lambda: [one(0) for _ in range(100)]))
+    print("disk, bench loop of 100", io(lambda: sh(LOOP.format(d=f"{d}/io", s="sync"))))
     for r in range(3): row(f"guest poll as it is, {r}")
     for r in range(3): print("bench loop ms", sh(LOOP.format(d=f"{d}/l{r}", s="sync")))
     try:
