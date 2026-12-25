@@ -18,11 +18,14 @@ const POLL = '/sys/module/haltpoll/parameters/guest_halt_poll_ns';
 const all = (n) => ((1 << n) - 1).toString(16);
 const online = (n, v) => `for c in $(seq 1 ${n - 1}); do echo ${v} > /sys/devices/system/cpu/cpu$c/online; done;`;
 const irqs = (m) => `echo ${m} > /sys/devices/virtual/workqueue/cpumask; for p in /proc/irq/[0-9]*/smp_affinity; do echo ${m} > $p; done 2>/dev/null; true;`;
+const workers = (m) => `echo ${m} > /sys/devices/virtual/workqueue/cpumask;`;
+const journal = (l) => `for c in /proc/[0-9]*/comm; do read -r x < $c && case $x in jbd2*) p=\${c#/proc/}; taskset -pc ${l} \${p%/comm} >/dev/null;; esac; done 2>/dev/null; true;`;
 const ways = (n) => ({
   'as it is': ['', '', ''],
-  'loop on one CPU': ['', 'taskset -c 0 ', ''],
-  'loop, workers, interrupts on one': [irqs(1), 'taskset -c 0 ', irqs(all(n))],
-  'idle CPUs halt at once': [`echo 0 > ${POLL};`, '', `echo 200000 > ${POLL};`],
+  'loop on one': ['', 'taskset -c 0 ', ''],
+  'loop, journal on one': [journal(0), 'taskset -c 0 ', journal(`0-${n - 1}`)],
+  'loop, journal, workers on one': [`${journal(0)} ${workers(1)}`, 'taskset -c 0 ', `${journal(`0-${n - 1}`)} ${workers(all(n))}`],
+  'loop, journal, workers, irqs on one': [`${journal(0)} ${irqs(1)}`, 'taskset -c 0 ', `${journal(`0-${n - 1}`)} ${irqs(all(n))}`],
   'one CPU online': [online(n, 0), '', online(n, 1)],
 });
 const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
