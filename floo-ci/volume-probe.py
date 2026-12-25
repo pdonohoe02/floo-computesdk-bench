@@ -120,6 +120,7 @@ def cost():
     print("as it is:", loops())
     print(out("ls /dev/cpu/0; grep -c . /proc/kallsyms"))
     try:
+        if not os.path.exists("/dev/cpu/0/msr"): os.makedirs("/dev/cpu/0", exist_ok=True); os.mknod("/dev/cpu/0/msr", 0o020600, os.makedev(202, 0))
         fd = os.open("/dev/cpu/0/msr", os.O_RDWR); was = int.from_bytes(os.pread(fd, 8, 0x48), "little"); print("SPEC_CTRL", hex(was))
         os.pwrite(fd, (was & ~(1 << 10)).to_bytes(8, "little"), 0x48); print("reads", hex(int.from_bytes(os.pread(fd, 8, 0x48), "little"))); print("without that bit:", loops())
         os.pwrite(fd, was.to_bytes(8, "little"), 0x48); print("as it was:", loops())
