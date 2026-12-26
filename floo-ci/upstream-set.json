@@ -1,1 +1,58 @@
-[{"name":"cpu","file":"benchmarks/stealth/sandbox/cpu.bench.ts","args":"","env":"","patch":"market-sizes.patch"},{"name":"dax","file":"benchmarks/sandbox/dax.bench.ts","args":"","env":"","patch":""},{"name":"cpu-burst","file":"benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts","args":"--iterations 5","env":"","patch":""},{"name":"volumes-1x512","file":"benchmarks/stealth/sandbox/volumes.bench.ts","args":"--iterations 4","env":"FLOO_SIZE=1x512","patch":"default-size.patch"},{"name":"fs-io-1x512","file":"benchmarks/stealth/sandbox/sandbox-fs-io.bench.ts","args":"--iterations 3","env":"FLOO_SIZE=1x512","patch":"default-size.patch"},{"name":"fs-io-4x8192","file":"benchmarks/stealth/sandbox/sandbox-fs-io.bench.ts","args":"--iterations 3","env":"FLOO_SIZE=4x8192","patch":"default-size.patch"},{"name":"rootfs-1x512","file":"benchmarks/stealth/sandbox/rootfs.bench.ts","args":"--iterations 2","env":"FLOO_SIZE=1x512","patch":"default-size.patch"},{"name":"rootfs-4x8192","file":"benchmarks/stealth/sandbox/rootfs.bench.ts","args":"--iterations 2","env":"FLOO_SIZE=4x8192","patch":"default-size.patch"}]
+[
+  {
+    "name": "cpu",
+    "file": "benchmarks/stealth/sandbox/cpu.bench.ts",
+    "args": "",
+    "env": "",
+    "patch": "market-sizes.patch"
+  },
+  {
+    "name": "dax",
+    "file": "benchmarks/sandbox/dax.bench.ts",
+    "args": "",
+    "env": "",
+    "patch": ""
+  },
+  {
+    "name": "cpu-burst",
+    "file": "benchmarks/stealth/sandbox/sandbox-cpu-burst.bench.ts",
+    "args": "--iterations 5",
+    "env": "",
+    "patch": ""
+  },
+  {
+    "name": "volumes-1x512",
+    "file": "benchmarks/stealth/sandbox/volumes.bench.ts",
+    "args": "--iterations 4",
+    "env": "FLOO_SIZE=1x512",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "fs-io-1x512",
+    "file": "benchmarks/stealth/sandbox/sandbox-fs-io.bench.ts",
+    "args": "--iterations 3",
+    "env": "FLOO_SIZE=1x512",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "fs-io-4x8192",
+    "file": "benchmarks/stealth/sandbox/sandbox-fs-io.bench.ts",
+    "args": "--iterations 3",
+    "env": "FLOO_SIZE=4x8192",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "rootfs-1x512",
+    "file": "benchmarks/stealth/sandbox/rootfs.bench.ts",
+    "args": "--iterations 2",
+    "env": "FLOO_SIZE=1x512",
+    "patch": "default-size.patch"
+  },
+  {
+    "name": "rootfs-4x8192",
+    "file": "benchmarks/stealth/sandbox/rootfs.bench.ts",
+    "args": "--iterations 2",
+    "env": "FLOO_SIZE=4x8192",
+    "patch": "default-size.patch"
+  }
+]
