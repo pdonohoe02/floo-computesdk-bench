@@ -43,12 +43,13 @@ for k in T: print("%-16s all CPUs %8.0f best %8.0f | one %8.0f best %8.0f" % (k,
 const client = new FlooClient({ apiKey: process.env.FLOO_API_KEY, apiUrl: process.env.FLOO_API_URL, orgId: process.env.FLOO_ORG_ID });
 const app = await client.apps.fromName('idle-cpu-check', { createIfMissing: true });
 const image = client.images.fromRegistry('node:22');
+const uname = async (sb) => { const p = await sb.exec(['uname', '-v']); const [out] = await Promise.all([p.stdout.readText(), p.wait()]); return out.trim(); };
 for (const [cpu, memoryMiB] of [[2, 4096], [4, 8192]]) {
   const sb = await client.sandboxes.create(app, image, { timeoutMs: 600_000, cpu, memoryMiB });
   try {
     const p = await sb.exec(['python3', '-c', PY]);
     const [out, err] = await Promise.all([p.stdout.readText(), p.stderr.readText(), p.wait()]);
-    console.log(`us, ${cpu}x${memoryMiB}\n${out}${err.slice(-400)}`);
+    console.log(`us, ${cpu}x${memoryMiB}, ${(await uname(sb))}\n${out}${err.slice(-400)}`);
   } finally {
     await sb.terminate();
   }

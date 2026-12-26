@@ -1,11 +1,12 @@
 # ComputeSDK's own benches and floo settings, unchanged: checks out computesdk/benchmarks at the
 # commit in UPSTREAM and runs the benches in floo-ci/upstream-set.json, one at a time.
-# Nothing is sent to ComputeSDK (--no-ingest). A push that changes the list starts a run.
+# Nothing is sent to ComputeSDK (--no-ingest). A push that changes the list starts a run, on any
+# claude/ branch, if floo-ci/ticket.json allows it (floo-ci/ticket.mjs).
 name: floo upstream
 
 on:
   push:
-    branches: [claude/project-thread-kuk1sn]
+    branches: ['claude/**']
     paths: [floo-ci/upstream-set.json]
   workflow_dispatch: {}
 
@@ -29,6 +30,7 @@ jobs:
       set: ${{ steps.read.outputs.set }}
     steps:
       - uses: actions/checkout@v4
+      - run: node floo-ci/ticket.mjs
       - id: read
         run: echo "set=$(jq -c . floo-ci/upstream-set.json)" >> "$GITHUB_OUTPUT"
   bench:
@@ -62,11 +64,24 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm -r --filter './packages/**' run build
+          # The Node SDK of this job: @computesdk/floo asks for ^0.7.15, "sdk" puts another in its place.
+          put() { rm -rf "$2" && mkdir -p "$2" && tar xzf "$PWD/$(npm pack "floo-sandbox@$1" --silent)" -C "$2" --strip-components=1 && echo "$2 $(node -p "require('./$2/package.json').version")"; }
+          if [ -n "${{ matrix.sdk }}" ]; then
+            for dir in node_modules/.pnpm/floo-sandbox@*/node_modules/floo-sandbox; do put "${{ matrix.sdk }}" "$dir"; done
+          fi
+          # "sdkBeside" puts one beside it, for a test that compares two (imports floo-sandbox-next).
+          if [ -n "${{ matrix.sdkBeside }}" ]; then put "${{ matrix.sdkBeside }}" floo-ci/node_modules/floo-sandbox-next; fi
           mkdir -p floo-ci/node_modules && ln -s "$(realpath node_modules/@computesdk/floo/../../floo-sandbox 2>/dev/null || ls -d "$PWD"/node_modules/.pnpm/floo-sandbox@*/node_modules/floo-sandbox | head -1)" floo-ci/node_modules/floo-sandbox # for the sweep
           echo "@computesdk/floo $(node -p "require('./node_modules/@computesdk/floo/package.json').version")"
       - name: Record sandboxes before the run
         working-directory: upstream
         run: node floo-ci/sandboxes.mjs snapshot /tmp/before.txt
+      - name: What it is measured on
+        id: conditions
+        working-directory: upstream
+        env:
+          EXPECT_CPUS: ${{ matrix.cpus }}
+        run: node floo-ci/conditions.mjs before /tmp/conditions.json
       - name: Run ${{ matrix.name }}
         working-directory: upstream
         run: |
@@ -79,6 +94,10 @@ jobs:
           echo "exit=${PIPESTATUS[0]}" | tee -a "$log"
           npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" | tee "out/${{ matrix.name }}.jsonl" -a "$GITHUB_STEP_SUMMARY"
           grep -rhoE '"(pauseError|errorMessage|error)": ?"[^"]{1,400}"' results 2>/dev/null | sort | uniq -c || true
+      - name: What it was measured on
+        if: ${{ !cancelled() && steps.conditions.outcome == 'success' }}
+        working-directory: upstream
+        run: node floo-ci/conditions.mjs after /tmp/conditions.json
       - name: Sweep this job's leftover sandboxes
         if: always()
         working-directory: upstream
