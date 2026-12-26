@@ -1,1 +1,1 @@
-[]
+[{"name": "try-ticket", "file": "benchmarks/sandbox/tti.bench.ts", "args": "--iterations 2 --concurrency 1", "env": "X=1"}]
