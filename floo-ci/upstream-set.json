@@ -1,1 +1,3 @@
-[]
+[
+  {"name": "sdk-check", "file": "floo-ci/sdk-check.mjs", "args": "", "env": "X=1", "sdk": "0.9.3"}
+]
