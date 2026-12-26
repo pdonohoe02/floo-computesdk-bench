@@ -16,7 +16,8 @@ for _ in range(150):
     at.append(20 * 1.048576 / (time.perf_counter() - t))
 print("slices", *[int(sorted(at)[int(q * 149)]) for q in (0, .1, .25, .5, .75, .9, 1)])')"; }
 speed
-case "${PLAN:-main}" in cpu0)
+case "${PLAN:-main}" in cpu0|xl*)
+  echo "SIZE $(nproc) CPUs, $(awk '/^MemTotal/{print int($2/1024)}' /proc/meminfo) MiB; $(uname -v); huge pages $(cat /sys/kernel/mm/transparent_hugepage/enabled); $(grep ' /tmp ' /proc/mounts); swap $(tail -n +2 /proc/swaps | tr -s ' \t' ' '); $(grep '^oom_kill ' /proc/vmstat)"
   # the clock one CPU runs at, and how much of a core it gets each cycle
   cat > /tmp/core.c <<'C'
 #include <stdio.h>
