@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: floo-dax-probe
+  group: floo-bench
   cancel-in-progress: false
 jobs:
   probe:
@@ -22,6 +22,7 @@ jobs:
       PLANS: 'live511-1,livesw-1,liveshr-1,live511-2,livesw-2,liveshr-2,live511-3,livesw-3,liveshr-3,live511-4,livesw-4,liveshr-4'
     steps:
       - uses: actions/checkout@v4
+      - run: node floo-ci/ticket.mjs
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
