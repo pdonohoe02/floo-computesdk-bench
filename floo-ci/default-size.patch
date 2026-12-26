@@ -1,0 +1,12 @@
+diff --git a/benchmarks/stealth/sandbox/providers.ts b/benchmarks/stealth/sandbox/providers.ts
+index 56b6f48..464206e 100644
+--- a/benchmarks/stealth/sandbox/providers.ts
++++ b/benchmarks/stealth/sandbox/providers.ts
+@@ -630,6 +630,7 @@ export const providers: ProviderConfig[] = [
+     // selects the org for a key that can reach more than one.
+     name: 'floo',
+     requiredEnvVars: ['FLOO_API_KEY'],
++    ...(process.env.FLOO_SIZE ? { sandboxOptions: { cpu: Number(process.env.FLOO_SIZE.split('x')[0]), memoryMiB: Number(process.env.FLOO_SIZE.split('x')[1]) } } : {}),
+     createCompute: () => floo({
+       apiKey: process.env.FLOO_API_KEY!,
+       apiUrl: process.env.FLOO_API_URL,
