@@ -1,4 +1,4 @@
-# Manual run of every bench behind ComputeSDK's Sandbox Provider Rating, against floo, on GitHub runners.
+# Manual run of every bench behind ComputeSDK's Sandbox Provider Rating, against floo, on GitHub or Namespace runners.
 name: floo suite
 
 # Each bench runs in its own job with the iterations and knobs ComputeSDK's stealth workflows
@@ -21,6 +21,11 @@ on:
         description: "FLOO_PERSISTENT for the adapter ('1' default)"
         required: false
         default: '1'
+      runner:
+        description: "Machine the benches run from. ComputeSDK's workflows use namespace-profile-default"
+        type: choice
+        options: [ubuntu-latest, namespace-profile-default]
+        default: ubuntu-latest
 
 concurrency:
   # A soak-only run holds a sandbox for hours, so it queues apart from the other benches.
@@ -40,7 +45,7 @@ env:
 jobs:
   bench:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: ${{ matrix.job_minutes || 130 }}
     strategy:
       fail-fast: false
@@ -89,6 +94,14 @@ jobs:
         with:
           node-version: 24
           cache: 'pnpm'
+      - name: Where this runner is
+        if: steps.pick.outputs.run == '1'
+        run: |
+          echo "runner=${{ github.event.inputs.runner || 'ubuntu-latest' }} cores=$(nproc) memory=$(free -g | awk '/^Mem/{print $2}')GB cpu=$(lscpu | sed -n 's/^Model name: *//p')"
+          # One connection at a time: the region with the lowest p0 is the nearest.
+          for h in api.getfloo.com sandbox.getfloo.com dynamodb.us-east-1.amazonaws.com dynamodb.us-east-2.amazonaws.com dynamodb.us-west-2.amazonaws.com dynamodb.eu-central-1.amazonaws.com; do
+            for i in 1 2 3; do node floo-ci/handshakes.mjs $h 1; done
+          done
       - name: Install dependencies
         if: steps.pick.outputs.run == '1'
         run: |
@@ -100,22 +113,14 @@ jobs:
       - name: Door handshakes, idle
         if: steps.pick.outputs.run == '1' && matrix.name == 'tti-burst100'
         run: for n in 1 32 100 200; do for h in sandbox.getfloo.com sandbox.dev.getfloo.com api.getfloo.com; do node floo-ci/handshakes.mjs $h $n; done; done
-      # The soak's sandbox outlives the job: the next soak run on this ref reattaches to it and
-      # makes the 24h check, as ComputeSDK's daily shift does. So its state is kept and it is not swept.
-      - name: Restore soak state
-        if: steps.pick.outputs.run == '1' && matrix.name == 'soak'
-        uses: actions/cache/restore@v4
-        with:
-          path: results/sandbox_soak/state/floo.json
-          key: soak-state-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: soak-state-${{ github.ref_name }}-
       - name: Run ${{ matrix.name }}
         if: steps.pick.outputs.run == '1'
         run: |
           mkdir -p floo-ci-out/logs floo-ci-out/scores
           log="floo-ci-out/logs/${{ matrix.name }}.log"
-          for kv in ${{ matrix.env }}; do export "$kv"; done
+          # First, so a bench's own BURST_COUNT in the matrix wins: burst_count is for burst-1k.
           export BURST_COUNT="${{ github.event.inputs.burst_count || '1000' }}"
+          for kv in ${{ matrix.env }}; do export "$kv"; done
           if [ -n "${{ matrix.preset }}" ]; then export FLOO_PRESET="${{ matrix.preset }}"; fi
           set +e
           NODE_OPTIONS="--import $GITHUB_WORKSPACE/floo-ci/direct-probe.mjs" timeout "${{ matrix.minutes }}m" \
@@ -125,14 +130,8 @@ jobs:
           stats=$(node floo-ci/stats.mjs "$log" || echo '{}')
           npx tsx floo-ci/score.mts "${{ matrix.file }}" "$log" > "floo-ci-out/scores/${{ matrix.name }}.jsonl" || true
           echo "| ${{ matrix.name }} | $stats | $(tr '\n' ' ' < "floo-ci-out/scores/${{ matrix.name }}.jsonl") |" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Save soak state
-        if: always() && steps.pick.outputs.run == '1' && matrix.name == 'soak'
-        uses: actions/cache/save@v4
-        with:
-          path: results/sandbox_soak/state/floo.json
-          key: soak-state-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Sweep this job's leftover sandboxes
-        if: always() && steps.pick.outputs.run == '1' && matrix.name != 'soak'
+        if: always() && steps.pick.outputs.run == '1'
         run: |
           mkdir -p floo-ci-out/logs
           node floo-ci/sandboxes.mjs sweep /tmp/before.txt floo-ci-out/logs | tee floo-ci-out/sweep-${{ matrix.name }}.log
