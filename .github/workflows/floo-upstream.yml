@@ -53,7 +53,7 @@ jobs:
       - name: Run the set
         working-directory: upstream
         run: |
-          mkdir -p out
+          mkdir -p out kept
           jq -c '.[]' floo-ci/upstream-set.json > /tmp/set
           node floo-ci/cpu-model.mjs start || true
           while read -r one <&3; do
@@ -67,7 +67,7 @@ jobs:
             npx tsx floo-ci/score.mts "$file" "$log" < /dev/null | tee "out/$name.jsonl" | sed "s/^/SCORE $name /" | tee -a "$GITHUB_STEP_SUMMARY"
             [ -z "$patch" ] || git apply -R "floo-ci/$patch"
             grep -rhoE '"(pauseError|errorMessage|error)": ?"[^"]{1,400}"' results 2>/dev/null | sort | uniq -c
-            mv results "out/results-$name" 2>/dev/null
+            mv results "kept/$name" 2>/dev/null
             echo "BENCH $name ends $(date -u +%T)"
             node floo-ci/cpu-model.mjs "after-$name"
             set -e
@@ -80,5 +80,7 @@ jobs:
         if: always()
         with:
           name: out
-          path: upstream/out
+          path: |
+            upstream/out
+            upstream/kept
           if-no-files-found: warn
