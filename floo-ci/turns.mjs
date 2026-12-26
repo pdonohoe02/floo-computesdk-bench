@@ -22,7 +22,7 @@ T = {
  "head|sha256sum": lambda: sh("head -c 384M /dev/zero | sha256sum"),
  "cat|gzip|gunzip": lambda: sh("head -c 30M /dev/shm/a | gzip -1 | gzip -dc | cat > /dev/null"),
  "sort|uniq|wc": lambda: sh("head -c 8M /dev/shm/a | sort | uniq | wc"),
- "grep|awk": lambda: sh("grep a /dev/shm/a | awk '{n+=length(\\$1)} END {print n}'"),
+ "grep|awk": lambda: sh("grep a /dev/shm/a | awk '{n+=length()} END {print n}'"),
 }
 def keep(one):
     m = "1" if one else "%x" % ((1 << n) - 1); s = {0} if one else set(range(n))
