@@ -1,1 +1,4 @@
-[]
+[
+  {"name": "os-capabilities", "file": "benchmarks/stealth/sandbox/os-capabilities.bench.ts", "args": "--iterations 3", "env": ""},
+  {"name": "ci-capabilities", "file": "benchmarks/stealth/sandbox/sandbox-ci-capabilities.bench.ts", "args": "--iterations 1", "env": ""}
+]
