@@ -1,0 +1,111 @@
+# ComputeSDK's own benches against a floo test server, from the machine ComputeSDK's workflows use
+# (namespace-profile-default), one at a time. Nothing is sent to ComputeSDK (--no-ingest).
+#
+# A push that changes floo-ci/server-set.json starts a run: {"tests": ["dax", "cpu"]}, or
+# {"tests": "all"} for all but the soak. With no BENCH_SERVER secret it stops before it starts a
+# paid machine. floo-ci/on-server.sh says what the secret holds and what each bench runs.
+name: floo server
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: [floo-ci/server-set.json]
+
+concurrency:
+  group: floo-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM: b40d3541277bf14be1a593f43eba1771dd5d2766
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.read.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is there a server
+        env:
+          BENCH_SERVER: ${{ secrets.BENCH_SERVER }}
+        run: bash floo-ci/on-server.sh connect
+      - id: read
+        run: |
+          known=$(bash floo-ci/on-server.sh tests)
+          jq -ce --argjson known "$known" '
+            (if .tests == "all" then $known - ["soak"] else .tests end) as $t
+            | if ($t | length) == 0 or ($t - $known) != [] then error("unknown: \($t - $known)") else $t end
+          ' floo-ci/server-set.json > /tmp/tests
+          echo "tests=$(cat /tmp/tests)" >> "$GITHUB_OUTPUT"
+
+  bench:
+    needs: list
+    name: ${{ matrix.name }}
+    runs-on: namespace-profile-default
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        name: ${{ fromJSON(needs.list.outputs.tests) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ours
+      - name: Get ComputeSDK's benches
+        run: |
+          git clone -q https://github.com/computesdk/benchmarks upstream
+          git -C upstream checkout -q "$UPSTREAM"
+          cp -r ours/floo-ci upstream/floo-ci
+          git -C upstream apply floo-ci/four-sizes.patch
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: upstream/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install
+        working-directory: upstream
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -r --filter './packages/**' run build
+      - name: Reach the server
+        working-directory: upstream
+        env:
+          BENCH_SERVER: ${{ secrets.BENCH_SERVER }}
+        run: bash floo-ci/on-server.sh connect
+      - name: Where this runner is
+        working-directory: upstream
+        run: |
+          echo "cores=$(nproc) memory=$(free -g | awk '/^Mem/{print $2}')GB"
+          for h in api.bench.test sandbox.bench.test api.getfloo.com dynamodb.us-east-1.amazonaws.com; do
+            for _ in 1 2 3; do node floo-ci/handshakes.mjs $h 1; done
+          done
+      - name: Run ${{ matrix.name }}
+        working-directory: upstream
+        run: bash floo-ci/on-server.sh run "${{ matrix.name }}" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: floo-server-${{ matrix.name }}
+          path: upstream/out
+          if-no-files-found: warn
+      - name: Let its last sandboxes go
+        if: always()
+        run: sleep 20
+
+  scores:
+    needs: bench
+    if: ${{ !cancelled() && needs.bench.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: floo-server-*
+          path: scores
+          merge-multiple: true
+      - run: node floo-ci/rating.mjs scores | tee -a "$GITHUB_STEP_SUMMARY"

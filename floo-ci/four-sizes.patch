@@ -1,0 +1,74 @@
+diff --git a/benchmarks/stealth/sandbox/benchmark-setup.test.ts b/benchmarks/stealth/sandbox/benchmark-setup.test.ts
+index df08d1d..2006115 100644
+--- a/benchmarks/stealth/sandbox/benchmark-setup.test.ts
++++ b/benchmarks/stealth/sandbox/benchmark-setup.test.ts
+@@ -449,9 +449,8 @@ assert.equal('sandboxOptions' in pcplaceOci, false);
+ assert.equal(getVolumeAdapter('pcplace'), undefined);
+ 
+ // floo: persistent Firecracker microVMs. Required FLOO_API_KEY plus optional
+-// FLOO_API_URL and FLOO_ORG_ID; its fixed sizes 1/512, 2/2048, 4/4096 and
+-// 8/16384 (vCPU/MiB) leave only market xlarge supported (small/medium/large
+-// have no tier meeting their RAM floor). Persistent sandboxes live 24h on paid
++// FLOO_API_URL and FLOO_ORG_ID; its fixed sizes include every market tier.
++// Persistent sandboxes live 24h on paid
+ // plans; pause/resume keeps memory, snapshots are memory snapshots, create
+ // accepts an OCI registry image directly, and volumes mount at create.
+ for (const registry of [publicProviders, stealthProviders, reliabilityProviders]) {
+@@ -466,14 +465,13 @@ for (const registry of [stealthProviders, reliabilityProviders]) {
+ }
+ assert.deepEqual(compositeProviders.find((p) => p.name === 'floo')?.categories, ['sandbox']);
+ assert.deepEqual(PROVIDER_SIZE_OPTIONS.floo, {
+-  small: null,
+-  medium: null,
+-  large: null,
++  small: { cpu: 1, memoryMiB: 2048 },
++  medium: { cpu: 2, memoryMiB: 4096 },
++  large: { cpu: 4, memoryMiB: 8192 },
+   xlarge: { cpu: 8, memoryMiB: 16384 },
+ });
+-assert.equal(getSandboxOptionsWithResources('floo', undefined, 'small'), undefined);
+-assert.equal(getSandboxOptionsWithResources('floo', { image: 'node:22' }, 'medium'), undefined);
+-assert.equal(getSandboxOptionsWithResources('floo', {}, 'large'), undefined);
++assert.deepEqual(getSandboxOptionsWithResources('floo', undefined, 'small'), { cpu: 1, memoryMiB: 2048 });
++assert.deepEqual(getSandboxOptionsWithResources('floo', {}, 'large'), { cpu: 4, memoryMiB: 8192 });
+ assert.deepEqual(getSandboxOptionsWithResources('floo', { image: 'node:22' }, 'xlarge'), {
+   image: 'node:22',
+   cpu: 8,
+diff --git a/benchmarks/stealth/sandbox/resource-options.ts b/benchmarks/stealth/sandbox/resource-options.ts
+index 7e03619..4b3d00a 100644
+--- a/benchmarks/stealth/sandbox/resource-options.ts
++++ b/benchmarks/stealth/sandbox/resource-options.ts
+@@ -147,8 +147,7 @@ export const LARGE_RESOURCE_OPTIONS: Record<string, Record<string, any>> = {
+   // PC Place has no 8 vCPU / 16 GiB shape; xl is 8 vCPU / 32 GB (closest
+   // ladder tier; 8 vCPUs match). It has no lifetime/timeout field to set.
+   pcplace:      { ...PROVIDER_SIZE_OPTIONS.pcplace.xlarge },
+-  // floo's fixed sizes are 1/512, 2/2048, 4/4096 and 8/16384 (vCPU/MiB): only
+-  // market xlarge is met, using native cpu + memoryMiB. A persistent sandbox
++  // floo's xlarge is market xlarge, using native cpu + memoryMiB. A persistent sandbox
+   // lives floo's full 24h regardless of `timeout`, so opt out of persistence;
+   // non-persistent makes the 15-minute timeout a real TTL backstop.
+   floo:         { ...PROVIDER_SIZE_OPTIONS.floo.xlarge, timeout: 900_000, experimentalPersistent: false },
+diff --git a/benchmarks/stealth/sandbox/sizes.ts b/benchmarks/stealth/sandbox/sizes.ts
+index c2920d8..2ccf423 100644
+--- a/benchmarks/stealth/sandbox/sizes.ts
++++ b/benchmarks/stealth/sandbox/sizes.ts
+@@ -333,15 +333,10 @@ export const PROVIDER_SIZE_OPTIONS: Record<string, Partial<Record<MarketSize, Re
+     large: { sizeClass: 'lg' },
+     xlarge: { sizeClass: 'xl' },
+   },
+-  // floo's fixed sizes are 1/512, 2/2048, 4/4096 and 8/16384 (vCPU/MiB). None
+-  // of its smaller tiers meets the RAM floor of market small (1/2), medium
+-  // (2/4) or large (4/8); only xlarge (8/16) matches.
+-  floo: {
+-    small: null,
+-    medium: null,
+-    large: null,
+-    xlarge: { cpu: 8, memoryMiB: 16384 },
+-  },
++  // floo has each market tier as a fixed size (1/2048, 2/4096, 4/8192 and
++  // 8/16384 vCPU/MiB). While its host is quiet, a 2-vCPU sandbox may use up to 4
++  // vCPUs and a 4-vCPU sandbox up to 8, and nproc may report 4 and 8.
++  floo: allTiers((c, m) => ({ cpu: c, memoryMiB: m })),
+   // Munito's sm/md/lg/xl shapes are exactly 1/2048, 2/4096, 4/8192 and 8/16384
+   // (vCPU/MiB): md and lg use the pre-baked default/large snapshot presets,
+   // while sm and xl use custom vcpus/memory_mib. All four market tiers are met.
